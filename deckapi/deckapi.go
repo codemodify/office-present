@@ -26,6 +26,7 @@ package deckapi
 
 import (
 	"context"
+	"errors"
 
 	"goframework.io/app-spec/protocol"
 )
@@ -198,6 +199,29 @@ type OpenInput struct {
 	Path string `json:"path,omitempty"`
 	Name string `json:"name,omitempty"`
 	Data []byte `json:"data,omitempty"`
+	// Password opens an encrypted file (.ppt, .odp), asked for after
+	// ErrNeedsPassword. It is sent once, used for this call and wiped:
+	// never logged, kept or written.
+	Password []byte `json:"password,omitempty"`
+}
+
+// Open's errors, kept across the connection (protocol.DeclareErrors) so
+// that a renderer asks for the password: ErrNeedsPassword when the file is
+// encrypted and no password came, ErrWrongPassword when the one given
+// does not open it (the renderer asks again). The message names the file.
+var (
+	ErrNeedsPassword = errors.New("is protected by a password")
+	ErrWrongPassword = errors.New("the password does not open it")
+)
+
+// The errors' codes, for the web UI (RemoteError.is).
+const (
+	CodeNeedsPassword = "github.com/codemodify/office-present/deckapi.ErrNeedsPassword"
+	CodeWrongPassword = "github.com/codemodify/office-present/deckapi.ErrWrongPassword"
+)
+
+func init() {
+	protocol.DeclareErrors(map[string]error{CodeNeedsPassword: ErrNeedsPassword, CodeWrongPassword: ErrWrongPassword})
 }
 
 // SessionRef names a session.

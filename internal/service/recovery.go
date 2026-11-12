@@ -99,7 +99,7 @@ func (thisRef *Service) writeRecovery(s *session, final bool) {
 		return
 	}
 	thisRef.lock.Lock()
-	if thisRef.sessions[s.id] != s || s.hash == s.savedHash {
+	if thisRef.sessions[s.id] != s || s.hash == s.savedHash || s.protected {
 		thisRef.lock.Unlock()
 		return
 	}
@@ -249,7 +249,7 @@ func (thisRef *Service) diskChanged(id, path string) {
 		data, err := readFile(path)
 		var opened *formats.Opened
 		if err == nil {
-			opened, err = formats.Read(path, data)
+			opened, err = formats.Read(path, data, nil)
 		}
 		if err != nil {
 			s.notice = "Another program changed the file on disk, and it does not read now: " + err.Error()

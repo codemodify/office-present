@@ -37,6 +37,8 @@ type tuiApp struct {
 	files     []string
 	launched  bool
 	wanted    map[string]bool
+	// asking is the newest password dialog
+	asking *passwordPrompt
 	dismissed map[string]bool // compatibility bars dismissed
 	// show is the show's screen while this terminal shows one; presenter
 	// is the presenter's screen of --presenter.
@@ -205,10 +207,10 @@ func (thisRef *tuiApp) refresh() {
 		return
 	}
 	s := m.Session
-	if len(s.Compat) > 0 && !thisRef.dismissed[s.ID] {
+	if (len(s.Compat) > 0 || s.Imported != "") && !thisRef.dismissed[s.ID] {
 		id := s.ID
-		thisRef.bars.Add(ui.Row(widgets.NewLabel("Can't be saved back exactly: "+s.Compat[0]+moreOf(s.Compat)+" "),
-			widgets.NewButton("Details", func() { thisRef.details(s.Compat) }),
+		thisRef.bars.Add(ui.Row(widgets.NewLabel(compatText(s.Compat, s.Imported)+" "),
+			widgets.NewButton("Details", func() { thisRef.details(s.Compat, s.Imported) }),
 			widgets.NewButton("Dismiss", func() { thisRef.dismissed[id] = true; thisRef.refresh() })))
 	}
 	if s.Notice != "" {
@@ -253,9 +255,35 @@ func moreOf(lines []string) string {
 	return ""
 }
 
-func (thisRef *tuiApp) details(lines []string) {
-	widgets.Confirm(thisRef.app, "Compatibility", "Saving keeps the file's format. What it holds that can't be edited or written exactly:\n- "+
-		strings.Join(lines, "\n- "), []string{"OK"}, nil)
+// compatText is the compatibility bar's line: for a file of a format
+// only read (imported: .ppt, .key), that it opens read only.
+func compatText(lines []string, imported string) string {
+	text := ""
+	if len(lines) > 0 {
+		text = lines[0] + moreOf(lines)
+	}
+	switch {
+	case imported != "" && text == "":
+		return "This ." + imported + " file opens read only (Save As writes another format)"
+	case imported != "":
+		return "This ." + imported + " file opens read only (Save As writes another format): " + text
+	}
+	return "Can't be saved back exactly: " + text
+}
+
+func (thisRef *tuiApp) details(lines []string, imported string) {
+	intro := "Saving keeps the file's format. What it holds that can't be edited or written exactly:"
+	if imported != "" {
+		intro = "A ." + imported + " file is only read here: Save As writes another format, the original is never written over."
+		if len(lines) > 0 {
+			intro += " What it holds that can't be read or edited exactly:"
+		}
+	}
+	text := intro
+	if len(lines) > 0 {
+		text += "\n- " + strings.Join(lines, "\n- ")
+	}
+	widgets.Confirm(thisRef.app, "Compatibility", text, []string{"OK"}, nil)
 }
 
 // ---- the daemon's calls ------------------------------------------------------
@@ -307,11 +335,7 @@ func (thisRef *tuiApp) openPath(path string) {
 	if abs, err := filepath.Abs(path); err == nil {
 		path = abs
 	}
-	var s deckapi.Session
-	thisRef.call(func(ctx context.Context) (err error) {
-		s, err = thisRef.api.Open(ctx, deckapi.OpenInput{Path: path})
-		return err
-	}, func() { thisRef.want(s.ID) })
+	thisRef.openFile(deckapi.OpenInput{Path: path}, nil)
 }
 
 func (thisRef *tuiApp) recover(id string, discard bool) {

@@ -1,7 +1,8 @@
 // Package formats reads every format office-present opens into an .xdeck
 // (office-shared's deckbundle.Document) and writes it back out: the
 // native .xdeck, PowerPoint (.pptx) and OpenDocument presentations (.odp);
-// PDF (slides, handouts, notes pages), PNG and SVG as exports. It says,
+// PowerPoint 97-2003 (.ppt) and Keynote (.key) read only (they open as
+// imported); an encrypted .ppt or .odp with its password; PDF (slides, handouts, notes pages), PNG and SVG as exports. It says,
 // in words for the compatibility bar and the keep-format dialog
 // (office-ux.md 2.7), what a file holds that cannot be written back
 // exactly, and what a format cannot hold of a deck. Files are written
@@ -24,8 +25,12 @@ import (
 	"github.com/codemodify/office-shared/deckbundle"
 	"github.com/codemodify/office-shared/doc"
 	"github.com/codemodify/office-shared/ids"
+	"github.com/codemodify/office-shared/iwork"
 	"github.com/codemodify/office-shared/keep/report"
+	"github.com/codemodify/office-shared/legacy/ppt"
+	odfpackage "github.com/codemodify/office-shared/odf/package"
 	odp "github.com/codemodify/office-shared/odf/presentation"
+	"github.com/codemodify/office-shared/ooxml/opc"
 	"github.com/codemodify/office-shared/ooxml/pptx"
 	"github.com/codemodify/office-shared/render/image"
 	"github.com/codemodify/office-shared/render/image/svg"
@@ -42,8 +47,8 @@ const (
 	PDF   = "pdf"
 	PNG   = "png"
 	SVG   = "svg"
-	// PPT and Key are read only, once office-shared reads them (its step
-	// 8: legacy/cfb and iwork); until then opening one says so.
+	// PPT and Key are read only (office-shared's legacy/ppt and iwork):
+	// they open as imported, and Save asks for another format.
 	PPT = "ppt"
 	Key = "key"
 )
@@ -61,7 +66,7 @@ var List = []deckapi.Format{
 // extensions maps more extensions to a format.
 var extensions = map[string]string{
 	".xdeck": XDeck, ".pptx": PPTX, ".pptm": PPTX, ".potx": PPTX, ".ppsx": PPTX, ".odp": ODP, ".otp": ODP, ".fodp": ODP,
-	".pdf": PDF, ".png": PNG, ".svg": SVG, ".ppt": PPT, ".pps": PPT, ".key": Key,
+	".pdf": PDF, ".png": PNG, ".svg": SVG, ".ppt": PPT, ".pps": PPT, ".pot": PPT, ".key": Key,
 }
 
 // ByID is a format by its ID.
@@ -80,9 +85,10 @@ func Of(name string) string { return extensions[strings.ToLower(filepath.Ext(nam
 // ErrUnknown is returned for a name whose extension is no format's.
 var ErrUnknown = errors.New("not a format office-present knows")
 
-// ErrNotYet is returned for a format office-present will read but cannot
-// yet (.ppt, .key).
-var ErrNotYet = errors.New("can't be opened yet")
+// ErrOOXMLEncrypted is returned for a .pptx protected by a password:
+// office-shared's ooxml/opc does not decrypt Office's AES ("agile" or
+// standard) encryption.
+var ErrOOXMLEncrypted = errors.New("is protected by a password with Office's encryption, which this app can't open yet: open it in the program that made it, remove the password and save it again")
 
 // MaxSize bounds what is read: larger files are refused.
 const MaxSize = 512 << 20
@@ -94,10 +100,20 @@ type Opened struct {
 	Format string
 	// Compat is what it holds that cannot be written back exactly.
 	Compat []string
+	// Protected: it was encrypted and opened with its password.
+	Protected bool
 }
 
+// Protected is the compatibility bar's line for a file opened with its
+// password: what is saved has none (office-shared writes no encryption).
+const Protected = "Its password can't be kept: what is saved here opens without one"
+
 // Read reads a file's bytes, the format told by its name, into a deck.
-func Read(name string, data []byte) (*Opened, error) {
+// An encrypted .ppt or .odp needs its password (password; nil: none):
+// without one the error is deckapi.ErrNeedsPassword, with a wrong one
+// deckapi.ErrWrongPassword, each naming the file. The password is only
+// read; the caller wipes it.
+func Read(name string, data, password []byte) (*Opened, error) {
 	format := Of(name)
 	if format == "" && bytes.HasPrefix(data, []byte("PK\x03\x04")) {
 		format = XDeck // a zip of ours, else nothing known
@@ -117,21 +133,42 @@ func Read(name string, data []byte) (*Opened, error) {
 	case PPTX:
 		opened.Deck, rep, err = pptx.Import(bytes.NewReader(data), int64(len(data)), nil)
 	case ODP:
-		opened.Deck, rep, err = odp.Import(bytes.NewReader(data), int64(len(data)), nil)
+		// office-shared's readers take the password as a string, which
+		// can't be wiped (reported to office-shared)
+		opened.Deck, rep, err = odp.Import(bytes.NewReader(data), int64(len(data)), &odp.Options{Password: string(password)})
+	case PPT:
+		opened.Deck, rep, err = ppt.Import(bytes.NewReader(data), int64(len(data)), &ppt.Options{Password: string(password)})
+	case Key:
+		opened.Deck, rep, err = iwork.ImportKeynote(bytes.NewReader(data), int64(len(data)), nil)
 	case PDF, PNG, SVG:
 		return nil, fmt.Errorf("%s: %s is written by Export; it can't be opened for editing", filepath.Base(name), strings.ToUpper(format))
-	case PPT:
-		return nil, fmt.Errorf("%s: PowerPoint 97-2003 presentations (.ppt) %w (save it as .pptx in another program meanwhile)", filepath.Base(name), ErrNotYet)
-	case Key:
-		return nil, fmt.Errorf("%s: Keynote presentations %w (export it as .pptx from Keynote meanwhile)", filepath.Base(name), ErrNotYet)
 	default:
 		return nil, fmt.Errorf("%s: %w", filepath.Base(name), ErrUnknown)
 	}
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", filepath.Base(name), err)
+		return nil, passwordError(filepath.Base(name), err, len(password) > 0)
 	}
 	opened.Compat = Words(rep)
+	// a password is sent only after ErrNeedsPassword: the file was encrypted
+	if len(password) > 0 && (format == ODP || format == PPT) {
+		opened.Protected = true
+		opened.Compat = append(opened.Compat, Protected)
+	}
 	return opened, nil
+}
+
+// passwordError says a reader's error about a password in deckapi's
+// errors (so a renderer asks for one), else as it is, naming the file.
+func passwordError(name string, err error, given bool) error {
+	switch {
+	case errors.Is(err, ppt.ErrPassword), errors.Is(err, odfpackage.ErrPassword):
+		return fmt.Errorf("%s: %w", name, deckapi.ErrWrongPassword)
+	case !given && (errors.Is(err, ppt.ErrEncrypted) || errors.Is(err, odfpackage.ErrEncrypted)):
+		return fmt.Errorf("%s %w", name, deckapi.ErrNeedsPassword)
+	case errors.Is(err, opc.ErrEncrypted):
+		return fmt.Errorf("%s %w", name, ErrOOXMLEncrypted)
+	}
+	return fmt.Errorf("%s: %w", name, err)
 }
 
 // NewID is a new bundle id.
@@ -393,6 +430,10 @@ func Words(rep *report.Report) []string {
 	}
 	var out []string
 	for _, item := range rep.Items() {
+		if uncounted[item.Feature] {
+			out = append(out, uncountedWords(item))
+			continue
+		}
 		what := plural(item.Count, item.Feature)
 		switch item.Kind {
 		case report.Kept:
@@ -404,6 +445,33 @@ func Words(rep *report.Report) []string {
 		}
 	}
 	return out
+}
+
+// uncounted are features named in the plural or as a mass noun
+// ("skipped slides", "builds and transitions"): office-shared's iwork
+// names its so, where its other converters name one thing ("chart"), so
+// plural would write "1 skipped slides". Workaround (office-documents'
+// too, reported to office-shared): said without a count until iwork
+// names one thing.
+var uncounted = map[string]bool{
+	iwork.FeaturePreview: true, iwork.FeatureComponents: true, iwork.FeatureSlideObjects: true, iwork.FeatureBuilds: true,
+	iwork.FeatureMasters: true, iwork.FeatureHiddenSlides: true, iwork.FeatureSlideLimit: true,
+}
+
+// uncountedWords are an uncounted feature's words: "Builds and
+// transitions: can't be kept".
+func uncountedWords(item report.Item) string {
+	what := item.Feature
+	if what != "" {
+		what = strings.ToUpper(what[:1]) + what[1:]
+	}
+	switch item.Kind {
+	case report.Kept:
+		return what + ": kept as they are, can't be edited here"
+	case report.Approximated:
+		return what + ": shown as closely as this app can"
+	}
+	return what + ": can't be kept"
 }
 
 func be(n int) string {

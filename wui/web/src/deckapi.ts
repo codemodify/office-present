@@ -115,6 +115,7 @@ export interface OpenInput {
 	path?: string;
 	name?: string;
 	data?: string | null;
+	password?: string | null;
 }
 
 export interface Picture {
@@ -440,6 +441,8 @@ export function implementPresentations(implementation: PresentationsImplementati
 export const Version = "0.1.0";
 export const SocketName = "office-presentd.sock";
 export const TokenFile = "office-presentd.token";
+export const CodeNeedsPassword = "github.com/codemodify/office-present/deckapi.ErrNeedsPassword";
+export const CodeWrongPassword = "github.com/codemodify/office-present/deckapi.ErrWrongPassword";
 export const CommandType = "type";
 export const CommandPaste = "paste";
 export const CommandBackspace = "backspace";

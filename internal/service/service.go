@@ -93,6 +93,9 @@ type session struct {
 	opened                            string    // when it opened, its recovery copy's name with its id
 	unwatch                           func()
 	show                              *showState
+	// protected: opened with its password, so no recovery copy (it
+	// would hold the deck in the clear)
+	protected bool
 }
 
 // showState is a session's slide show.
@@ -268,6 +271,7 @@ func (thisRef *Service) New(_ context.Context, in deckapi.NewInput) (deckapi.Ses
 }
 
 func (thisRef *Service) Open(_ context.Context, in deckapi.OpenInput) (deckapi.Session, error) {
+	defer clear(in.Password) // used for this call only: never kept
 	var data []byte
 	name, path := in.Name, ""
 	if in.Path != "" {
@@ -296,7 +300,7 @@ func (thisRef *Service) Open(_ context.Context, in deckapi.OpenInput) (deckapi.S
 		}
 		data = in.Data
 	}
-	opened, err := formats.Read(name, data)
+	opened, err := formats.Read(name, data, in.Password)
 	if err != nil {
 		return deckapi.Session{}, err
 	}
@@ -307,13 +311,16 @@ func (thisRef *Service) Open(_ context.Context, in deckapi.OpenInput) (deckapi.S
 	thisRef.lock.Lock()
 	defer thisRef.lock.Unlock()
 	keepPath := path
-	if imported != "" || in.Path == "" {
-		keepPath = "" // Save asks for a name: the original is never written over
+	if imported != "" || in.Path == "" || opened.Protected {
+		// Save asks for a name: the original is never written over (an
+		// encrypted one not with its contents in the clear)
+		keepPath = ""
 	}
 	s, err := thisRef.add(opened.Deck, name, keepPath, format, imported, opened.Compat, false)
 	if err != nil {
 		return deckapi.Session{}, err
 	}
+	s.protected = opened.Protected
 	thisRef.publishLocked()
 	return s.info(), nil
 }
@@ -555,6 +562,7 @@ func (thisRef *Service) write(id, path, format string) (deckapi.SaveResult, erro
 	}
 	moved := s.path != path
 	s.path, s.format, s.imported, s.savedHash = path, format, "", hash
+	s.protected = false // saved in the clear: recovery copies as for any file
 	s.title = filepath.Base(path)
 	s.disk = stamp(path)
 	s.notice = ""
@@ -720,7 +728,7 @@ func Convert(in deckapi.ConvertInput) (deckapi.ConvertResult, error) {
 	if err != nil {
 		return deckapi.ConvertResult{}, err
 	}
-	opened, err := formats.Read(in.In, data)
+	opened, err := formats.Read(in.In, data, nil)
 	if err != nil {
 		return deckapi.ConvertResult{}, err
 	}

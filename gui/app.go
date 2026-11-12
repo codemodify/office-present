@@ -41,6 +41,11 @@ type guiApp struct {
 	}
 	headless bool
 	quit     func()
+	// prompt is the newest password dialog; waiting the empty content
+	// of the window made at start while a dialog shows over it (no deck
+	// yet)
+	prompt  *passwordPrompt
+	waiting *widgets.FlexBox
 }
 
 func newGUIApp(application *ui.Application, first *ui.Window, files []string, headless bool) *guiApp {
@@ -163,19 +168,7 @@ func (thisRef *guiApp) openPath(path string) {
 	if abs, err := filepath.Abs(path); err == nil {
 		path = abs
 	}
-	go func() {
-		s, err := thisRef.api.Open(context.Background(), deckapi.OpenInput{Path: path})
-		thisRef.application.Post(func() {
-			if err != nil {
-				thisRef.toast(err.Error())
-				if len(thisRef.order) == 0 {
-					thisRef.newDeck("") // the window the person expects
-				}
-				return
-			}
-			thisRef.want(s.ID)
-		})
-	}()
+	thisRef.openFile(deckapi.OpenInput{Path: path}, nil)
 }
 
 func (thisRef *guiApp) recover(id string, discard bool) {

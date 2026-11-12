@@ -3,6 +3,7 @@ package service
 import (
 	"bytes"
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -134,7 +135,7 @@ func TestEditUndoSave(t *testing.T) {
 		t.Fatalf("save: %+v %v", r, err)
 	}
 	data, _ := os.ReadFile(path)
-	again, err := formats.Read(path, data)
+	again, err := formats.Read(path, data, nil)
 	if err != nil || len(again.Deck.Deck.Slides) != 2 || again.Deck.Deck.Slides[0].Title() != "Quarterly review!" ||
 		!strings.Contains(edits.NotesText(again.Deck.Deck.Slides[1]), "travel line") {
 		t.Fatalf("read back: %v %s", err, again.Deck.Deck.Canonical())
@@ -189,7 +190,7 @@ func TestExports(t *testing.T) {
 		if err != nil || len(out.Data) == 0 {
 			t.Fatalf("%s: %v", f, err)
 		}
-		back, err := formats.Read(out.Name, out.Data)
+		back, err := formats.Read(out.Name, out.Data, nil)
 		if err != nil || len(back.Deck.Deck.Slides) != 4 {
 			t.Fatalf("%s read back: %v", f, err)
 		}
@@ -224,12 +225,23 @@ func TestConvert(t *testing.T) {
 	if _, err := Convert(deckapi.ConvertInput{In: in, Out: in}); err == nil {
 		t.Fatal("the output is the input")
 	}
-	for _, name := range []string{"old.ppt", "talk.key"} {
+	for name, want := range map[string]string{"old.ppt": "not a PowerPoint 97-2003", "talk.key": "not a Pages, Numbers or Keynote"} {
 		path := filepath.Join(dir, name)
 		os.WriteFile(path, []byte("x"), 0o644)
-		if _, err := s.Open(ctx, deckapi.OpenInput{Path: path}); err == nil || !strings.Contains(err.Error(), formats.ErrNotYet.Error()) {
+		if _, err := s.Open(ctx, deckapi.OpenInput{Path: path}); err == nil || !strings.Contains(err.Error(), want) {
 			t.Fatalf("%s: %v", name, err)
 		}
+	}
+	// the converter reads the read-only formats: a .ppt and a .key to .pptx
+	for _, name := range []string{"plain.ppt", "review.key"} {
+		r, err := Convert(deckapi.ConvertInput{In: filepath.Join("..", "formats", "testdata", name), Out: filepath.Join(dir, name+".pptx")})
+		if err != nil || r.Out == "" {
+			t.Fatalf("%s: %+v %v", name, r, err)
+		}
+	}
+	// an encrypted file says it needs a password
+	if _, err := Convert(deckapi.ConvertInput{In: filepath.Join("..", "formats", "testdata", "enc-plain.odp"), Out: filepath.Join(dir, "enc.pdf")}); !errors.Is(err, deckapi.ErrNeedsPassword) {
+		t.Fatalf("an encrypted .odp: %v", err)
 	}
 }
 
@@ -388,4 +400,70 @@ func TestWatch(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 	t.Fatal("the change on disk was not read")
+}
+
+// TestPasswordAndImports: an encrypted .odp asks for its password
+// (ErrNeedsPassword, then ErrWrongPassword for a wrong one), opens with
+// the right one, and the password given is wiped; it opens with no path
+// (Save asks for a name: the file is never written over in the clear)
+// and writes no recovery copy until it is saved under a name. A .ppt and
+// a .key open imported (Save asks for a name).
+func TestPasswordAndImports(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	s := New(Options{Recovery: dir, Home: t.TempDir(), RecoveryDelay: time.Millisecond})
+	t.Cleanup(s.Shutdown)
+	src := filepath.Join(t.TempDir(), "enc-plain.odp")
+	data, err := os.ReadFile(filepath.Join("..", "formats", "testdata", "enc-plain.odp"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(src, data, 0o600)
+	if _, err := s.Open(ctx, deckapi.OpenInput{Path: src}); !errors.Is(err, deckapi.ErrNeedsPassword) || !strings.Contains(err.Error(), "enc-plain.odp") {
+		t.Fatalf("no password: %v", err)
+	}
+	wrong := []byte("wrong")
+	if _, err := s.Open(ctx, deckapi.OpenInput{Path: src, Password: wrong}); !errors.Is(err, deckapi.ErrWrongPassword) {
+		t.Fatalf("a wrong password: %v", err)
+	}
+	password := []byte("secret")
+	session, err := s.Open(ctx, deckapi.OpenInput{Path: src, Password: password})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(password, make([]byte, 6)) || !bytes.Equal(wrong, make([]byte, 5)) {
+		t.Errorf("the passwords were not wiped: %q %q", password, wrong)
+	}
+	if session.Path != "" || session.Format != formats.ODP || len(session.Compat) == 0 || session.Compat[len(session.Compat)-1] != formats.Protected {
+		t.Fatalf("opened: %+v", session)
+	}
+	m := newMirror(t, s, session.ID)
+	m.e.Select(0)
+	m.edit(t, s, session.ID, deckapi.EditInput{Command: deckapi.CommandType, Text: "Changed "})
+	if r, err := s.Save(ctx, deckapi.SessionRef{Session: session.ID}); err != nil || !r.NeedsSaveAs {
+		t.Fatalf("save: %+v %v", r, err)
+	}
+	time.Sleep(50 * time.Millisecond)
+	if found, _ := filepath.Glob(filepath.Join(dir, "*")); len(found) != 0 {
+		t.Fatalf("a recovery copy of a protected deck: %q", found)
+	}
+	if after, _ := os.ReadFile(src); !bytes.Equal(after, data) {
+		t.Fatal("the encrypted file changed")
+	}
+	for _, c := range []struct{ file, imported string }{{"plain.ppt", formats.PPT}, {"review.key", formats.Key}} {
+		data, err := os.ReadFile(filepath.Join("..", "formats", "testdata", c.file))
+		if err != nil {
+			t.Fatal(err)
+		}
+		session, err := s.Open(ctx, deckapi.OpenInput{Name: c.file, Data: data})
+		if err != nil {
+			t.Fatalf("%s: %v", c.file, err)
+		}
+		if session.Imported != c.imported || session.Path != "" || session.Format != formats.XDeck {
+			t.Errorf("%s: %+v", c.file, session)
+		}
+		if r, err := s.Save(ctx, deckapi.SessionRef{Session: session.ID}); err != nil || !r.NeedsSaveAs {
+			t.Errorf("%s: save: %+v %v", c.file, r, err)
+		}
+	}
 }

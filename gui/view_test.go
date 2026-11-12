@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"os"
 	"path/filepath"
@@ -268,7 +269,7 @@ func TestForeignFile(t *testing.T) {
 		if err != nil {
 			return false
 		}
-		opened, err := formats.Read(pptx, data)
+		opened, err := formats.Read(pptx, data, nil)
 		return err == nil && strings.HasPrefix(opened.Deck.Deck.Slides[0].Title(), "Presentation title") &&
 			strings.HasSuffix(opened.Deck.Deck.Slides[0].Title(), " edited") && !w.mirror.Session.Dirty
 	})
@@ -284,4 +285,143 @@ func TestForeignFile(t *testing.T) {
 		st, _ := s.State(context.Background())
 		return len(st.Sessions) == 1 && len(app.order) == 1
 	})
+}
+
+// fixtures copies formats' testdata files into a folder of the test's.
+func fixtures(t *testing.T, names ...string) []string {
+	t.Helper()
+	dir := t.TempDir()
+	var paths []string
+	for _, name := range names {
+		data, err := os.ReadFile(filepath.Join("..", "internal", "formats", "testdata", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		paths = append(paths, path)
+	}
+	return paths
+}
+
+// TestReadOnlyFormats: a .ppt (LibreOffice's) and a .key open imported
+// in windows of their own: the title says so, the compatibility bar says
+// the file opens read only, Ctrl+S asks for a name (Save As), the
+// original is untouched.
+func TestReadOnlyFormats(t *testing.T) {
+	t.Setenv("HOME", t.TempDir()) // the dialog lists the home folder: this test's
+	paths := fixtures(t, "plain.ppt", "review.key")
+	before, _ := os.ReadFile(paths[0])
+	application, app, _ := start(t, paths[0])
+	app.openPath(paths[1])
+	wait(t, application, "both windows", func() bool {
+		return len(app.order) == 2 && app.order[0].mirror.Ready() && app.order[1].mirror.Ready()
+	})
+	for _, w := range app.order {
+		s := w.mirror.Session
+		if s.Imported != strings.TrimPrefix(filepath.Ext(s.Title), ".") || s.Path != "" {
+			t.Fatalf("%+v", s)
+		}
+		if !strings.Contains(w.window.Title(), "(imported from ."+s.Imported+")") {
+			t.Errorf("title %q", w.window.Title())
+		}
+		if len(w.bars.Children()) == 0 || !strings.HasPrefix(compatText(s.Compat, s.Imported), "This ."+s.Imported+" file opens read only") {
+			t.Errorf("%s: the bar %q", s.Title, compatText(s.Compat, s.Imported))
+		}
+		shot(t, application, w.window, "gui-open-"+s.Imported)
+	}
+	w := app.order[0]
+	w.window.RequestFocus(w.view)
+	w.window.Press(platform.KeyS, platform.ModCtrl)
+	wait(t, application, "the Save As dialog", func() bool { return w.window.Overlay() != nil })
+	w.window.Press(platform.KeyEscape)
+	if after, _ := os.ReadFile(paths[0]); !bytes.Equal(before, after) {
+		t.Fatal("the .ppt changed")
+	}
+}
+
+// TestPassword: an encrypted .odp asks for its password in a dialog with
+// a masked field; a wrong one keeps the dialog up saying so; the right
+// one opens it (no path: Save asks for a name; the bar says the password
+// isn't kept) and the field is wiped. An encrypted .ppt's dialog
+// canceled (Escape) opens nothing.
+func TestPassword(t *testing.T) {
+	paths := fixtures(t, "enc-plain.odp", "enc-hand.ppt")
+	application, app, s := start(t)
+	app.openPath(paths[0])
+	wait(t, application, "the password dialog", func() bool { return app.prompt != nil && app.order[0].window.Overlay() != nil })
+	p, w := app.prompt, app.order[0]
+	shot(t, application, w.window, "gui-password")
+	w.window.Type("wrong")
+	if p.field.Len() != 5 {
+		t.Fatalf("typed %d characters", p.field.Len())
+	}
+	w.window.Press(platform.KeyReturn)
+	wait(t, application, "a wrong password said", func() bool { return p.problem.Visible() && !p.busy })
+	if p.done || p.field.Len() != 0 {
+		t.Fatalf("after a wrong password: done %v, %d characters kept", p.done, p.field.Len())
+	}
+	shot(t, application, w.window, "gui-password-wrong")
+	w.window.Type("secret")
+	w.window.Press(platform.KeyReturn)
+	wait(t, application, "the deck's window", func() bool { return len(app.order) == 2 && app.order[1].mirror.Ready() })
+	if !p.done || p.field.Len() != 0 || w.window.Overlay() != nil {
+		t.Fatalf("the dialog: done %v, %d characters", p.done, p.field.Len())
+	}
+	session := app.order[1].mirror.Session
+	if session.Path != "" || session.Format != formats.ODP || session.Compat[len(session.Compat)-1] != formats.Protected {
+		t.Fatalf("%+v", session)
+	}
+	if !strings.Contains(deckText(t, s, session.ID), "A plain deck") {
+		t.Fatal("not decrypted")
+	}
+	app.openPath(paths[1])
+	wait(t, application, "the second dialog", func() bool { return app.prompt != p && app.order[1].window.Overlay() != nil })
+	app.order[1].window.Type("se")
+	app.order[1].window.Press(platform.KeyEscape)
+	wait(t, application, "the dialog gone", func() bool { return app.prompt.done && app.order[1].window.Overlay() == nil })
+	if !app.prompt.canceled || app.prompt.field.Len() != 0 {
+		t.Fatal("not canceled, or what was typed kept")
+	}
+	for i := 0; i < 20; i++ {
+		application.PumpOnce()
+	}
+	if st, _ := s.State(context.Background()); len(st.Sessions) != 2 || len(app.order) != 2 {
+		t.Fatalf("%d sessions after Cancel", len(st.Sessions))
+	}
+}
+
+// TestPasswordAtLaunch: launched with an encrypted file, the dialog shows
+// in the window made at start, which the deck then takes.
+func TestPasswordAtLaunch(t *testing.T) {
+	paths := fixtures(t, "enc-hand.ppt")
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	application := ui.New(ui.Options{Headless: true, Scale: 1, DisableLookWatch: true, Theme: style.ThemeOverride{Pack: "fluent"}})
+	first, err := application.NewWindow(windowOptions(true))
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := newGUIApp(application, first, paths, true)
+	app.quit = func() {}
+	s := service.New(service.Options{Home: t.TempDir(), Publish: func(state deckapi.State) {
+		application.Post(func() { app.show(state) })
+	}})
+	t.Cleanup(s.Shutdown)
+	app.api = s
+	app.connected()
+	s.Connected(+1)
+	wait(t, application, "the password dialog", func() bool { return app.prompt != nil && first.Overlay() != nil })
+	shot(t, application, first, "gui-password-launch")
+	first.Type("secret")
+	first.Press(platform.KeyReturn)
+	wait(t, application, "the deck", func() bool { return len(app.order) == 1 && app.order[0].mirror.Ready() })
+	t.Cleanup(func() {
+		app.order[0].mirror.Close()
+		app.order[0].window.Close()
+	})
+	if app.order[0].window != first || app.order[0].mirror.Session.Format != formats.XDeck || app.order[0].mirror.Session.Imported != formats.PPT {
+		t.Fatalf("%+v", app.order[0].mirror.Session)
+	}
 }

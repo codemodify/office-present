@@ -51,8 +51,12 @@ office-presentd convert --to png --out slides/ a.pptx b.odp
 ```
 
 Formats: .xdeck, .pptx, .odp opened and saved; PDF, PNG and SVG
-exported. PowerPoint 97-2003 (.ppt) and Keynote files are listed for the
-release but office-shared does not read them yet: opening one says so.
+exported. PowerPoint 97-2003 (.ppt, .pps, .pot) and Keynote (.key) open
+read only, as imported: Save asks for a name and another format, the
+original is never written over. An encrypted .ppt or .odp asks for its
+password (every UI); it opens unsaved (Save asks for a name: what is
+saved has no password) and keeps no recovery copy. A .pptx protected by
+Office's encryption is not opened yet: the app says so.
 
 ## Building
 

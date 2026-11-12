@@ -221,8 +221,9 @@ const convertUsage = `usage:
   office-presentd convert [--handouts N] [--notes] <in> <out>
   office-presentd convert --to <format> [--out <folder>] [--handouts N] [--notes] <in>...
 
-Converts presentations without opening them: .xdeck, .pptx, .odp in; the
-same and .pdf out (the format from <out>'s extension, or --to), or png and
+Converts presentations without opening them: .xdeck, .pptx, .odp, .ppt and
+.key in (an encrypted file is opened in a UI, which asks for its password);
+.xdeck, .pptx, .odp and .pdf out (the format from <out>'s extension, or --to), or png and
 svg: a picture a slide shown, into the folder <out> (named after the input
 and the slide's number). A PDF has a page a slide, or with --handouts 1, 2,
 3, 4, 6 or 9 slides a page, or with --notes notes pages (beside handouts:

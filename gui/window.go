@@ -53,7 +53,7 @@ func (thisRef *deckWindow) m() *mirror.Mirror { return thisRef.mirror }
 // newDeckWindow opens a window for a session.
 func (thisRef *guiApp) newDeckWindow(session deckapi.Session) (*deckWindow, error) {
 	window := thisRef.firstWindow
-	thisRef.firstWindow = nil
+	thisRef.firstWindow, thisRef.waiting = nil, nil
 	if window == nil {
 		var err error
 		if window, err = thisRef.application.NewWindow(thisRef.windowOptions()); err != nil {
@@ -137,8 +137,8 @@ func (thisRef *deckWindow) refresh() {
 	thisRef.window.SetTitle(title + " - Present")
 	thisRef.bars.ClearChildren()
 	// the compatibility bar, once (Q1)
-	if len(s.Compat) > 0 && !thisRef.compatDismissed {
-		thisRef.bars.Add(thisRef.compatBar(s.Compat))
+	if (len(s.Compat) > 0 || s.Imported != "") && !thisRef.compatDismissed {
+		thisRef.bars.Add(thisRef.compatBar(s.Compat, s.Imported))
 	}
 	if s.Notice != "" {
 		thisRef.notice.SetText(s.Notice)
@@ -196,17 +196,23 @@ func plural(n int, one, many string) string {
 	return strconv.Itoa(n) + " " + many
 }
 
-// compatBar says what the file holds that can't be written back exactly.
-func (thisRef *deckWindow) compatBar(lines []string) widget.Component {
-	text := lines[0]
-	if len(lines) > 1 {
-		text += " (and " + strconv.Itoa(len(lines)-1) + " more)"
+// compatBar says what the file holds that can't be written back
+// exactly; for a file of a format only read (imported: .ppt, .key), that
+// it opens read only, and what wasn't read exactly.
+func (thisRef *deckWindow) compatBar(lines []string, imported string) widget.Component {
+	text := compatText(lines, imported)
+	intro := "Saving keeps the file's format. What it holds that this app can't edit or write exactly:"
+	if imported != "" {
+		intro = "A ." + imported + " file is only read here: Save As writes another format. What it holds that this app can't read or edit exactly:"
 	}
-	label := widgets.NewLabel("This file holds what can't be saved back exactly: " + text + ".")
+	label := widgets.NewLabel(text)
 	details := widgets.NewButton("Details", func() {
+		message := intro + "\n\n- " + strings.Join(lines, "\n- ")
+		if len(lines) == 0 {
+			message = "A ." + imported + " file is only read here: Save As writes another format; the original is never written over."
+		}
 		widgets.ShowMessageBox(thisRef.shell, widgets.MessageBoxOptions{Title: "Compatibility", Kind: widgets.MessageInfo,
-			Message: "Saving keeps the file's format. What it holds that this app can't edit or write exactly:\n\n- " +
-				strings.Join(lines, "\n- "), Buttons: widgets.ButtonsOK})
+			Message: message, Buttons: widgets.ButtonsOK})
 	})
 	dismiss := widgets.NewButton("Dismiss", func() {
 		thisRef.compatDismissed = true
@@ -214,6 +220,26 @@ func (thisRef *deckWindow) compatBar(lines []string) widget.Component {
 	})
 	row := widgets.NewRow(label, widgets.NewStretch(), details, dismiss).WithGap(8)
 	return widgets.NewBox(widgets.BackgroundSurfaceAlt, widgets.NewPad(6, row))
+}
+
+// compatText is the compatibility bar's line: "This .ppt file opens read
+// only (Save As writes another format)" for an imported file, with what
+// it holds that can't be kept.
+func compatText(lines []string, imported string) string {
+	text := ""
+	if len(lines) > 0 {
+		text = lines[0]
+		if len(lines) > 1 {
+			text += " (and " + strconv.Itoa(len(lines)-1) + " more)"
+		}
+	}
+	switch {
+	case imported != "" && text == "":
+		return "This ." + imported + " file opens read only (Save As writes another format)."
+	case imported != "":
+		return "This ." + imported + " file opens read only (Save As writes another format): " + text + "."
+	}
+	return "This file holds what can't be saved back exactly: " + text + "."
 }
 
 // welcomeBar is the first run's note (5.6), shown once.
@@ -330,8 +356,9 @@ func (thisRef *deckWindow) withView(f func(*slideView)) {
 	}
 }
 
-// deckFilter is the Open dialog's filter.
-const deckFilter = "*.xdeck *.pptx *.pptm *.potx *.ppsx *.odp *.otp *.fodp"
+// deckFilter is the Open dialog's filter: the formats saved and those
+// only read (.ppt, .key: they open as imported).
+const deckFilter = "*.xdeck *.pptx *.pptm *.potx *.ppsx *.odp *.otp *.fodp *.ppt *.pps *.pot *.key"
 
 func (thisRef *deckWindow) open() {
 	thisRef.fileDialog(widgets.FileDialogOptions{Title: "Open", Mode: widgets.FileOpen, Filter: deckFilter, Path: thisRef.folder()},

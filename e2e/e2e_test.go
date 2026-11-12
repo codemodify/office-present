@@ -6,6 +6,7 @@ package e2e
 import (
 	"bytes"
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -211,7 +212,7 @@ func TestOpenEditSavePresent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	reopened, err := formats.Read(pptx, data)
+	reopened, err := formats.Read(pptx, data, nil)
 	if err != nil || len(reopened.Deck.Deck.Slides) != 5 || reopened.Deck.Deck.Slides[0].Title() != "Presentation title: Q3 review" ||
 		reopened.Deck.Deck.Slides[2].Title() != "Added by the desktop" {
 		t.Fatalf("the saved .pptx: %v", err)
@@ -310,5 +311,110 @@ func TestOpenEditSavePresent(t *testing.T) {
 	})
 	if !snap.Session.Dirty || snap.Session.Slides != 6 {
 		t.Fatalf("recovered: %+v", snap.Session)
+	}
+}
+
+// TestReadOnlyAndPasswords: the daemon as a program opens a .ppt
+// (LibreOffice's) by path and a .key (office-shared's iwork test builder)
+// uploaded over the web UI's WebSocket, both imported: Save asks for a
+// name, Save As writes .pptx, the .ppt is never written over; the
+// converter reads both. An encrypted .odp uploaded over the WebSocket
+// says it needs a password (the declared error crosses), a wrong one
+// says so, the right one opens it unsaved; an edit to it writes no
+// recovery copy, and the password is in no output and no file of the
+// daemon's.
+func TestReadOnlyAndPasswords(t *testing.T) {
+	binary, places, port := apptest.Build(t, "../daemon"), apptest.NewPlaces(t), apptest.Address(t)
+	dir := t.TempDir()
+	testdata := filepath.Join("..", "internal", "formats", "testdata")
+	copyIn := func(name string) string {
+		data, err := os.ReadFile(filepath.Join(testdata, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	ppt, key, odp := copyIn("plain.ppt"), copyIn("review.key"), copyIn("enc-plain.odp")
+	pptBefore, _ := os.ReadFile(ppt)
+	convertCLI(t, binary, places, ppt, filepath.Join(dir, "converted.pptx"))
+	convertCLI(t, binary, places, "--to", "odp", "--out", filepath.Join(dir, "out"), key)
+	if _, err := os.Stat(filepath.Join(dir, "out", "review.odp")); err != nil {
+		t.Fatal(err)
+	}
+
+	socket, websocket, process := daemon(t, binary, places, port)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	desktop := connect(t, ctx, socket, "", "desktop")
+	web := connect(t, ctx, websocket, readToken(t, places), "web")
+	desktop.wait(t, "two renderers", func(s deckapi.State) bool { return s.Clients == 2 && len(s.Formats) > 0 })
+
+	session := call(t, "open the .ppt", func() (deckapi.Session, error) { return desktop.api.Open(ctx, deckapi.OpenInput{Path: ppt}) })
+	if session.Imported != formats.PPT || session.Path != "" || session.Slides != 2 {
+		t.Fatalf("the .ppt: %+v", session)
+	}
+	if r := call(t, "save", func() (deckapi.SaveResult, error) { return desktop.api.Save(ctx, deckapi.SessionRef{Session: session.ID}) }); !r.NeedsSaveAs {
+		t.Fatalf("save of an imported .ppt: %+v", r)
+	}
+	saved := filepath.Join(dir, "plain.pptx")
+	call(t, "save as", func() (deckapi.SaveResult, error) {
+		return desktop.api.SaveAs(ctx, deckapi.SaveAsInput{Session: session.ID, Path: saved, Format: formats.PPTX, Confirm: true})
+	})
+	if after, _ := os.ReadFile(ppt); !bytes.Equal(after, pptBefore) {
+		t.Fatal("the .ppt was written")
+	}
+	data, _ := os.ReadFile(saved)
+	if opened, err := formats.Read(saved, data, nil); err != nil || !strings.Contains(string(opened.Deck.Deck.Canonical()), "A plain deck") {
+		t.Fatalf("the .pptx saved: %v", err)
+	}
+	keyData, _ := os.ReadFile(key)
+	session = call(t, "upload the .key", func() (deckapi.Session, error) {
+		return web.api.Open(ctx, deckapi.OpenInput{Name: "review.key", Data: keyData})
+	})
+	if session.Imported != formats.Key || session.Path != "" || session.Slides != 2 {
+		t.Fatalf("the .key: %+v", session)
+	}
+
+	odpData, _ := os.ReadFile(odp)
+	if _, err := web.api.Open(ctx, deckapi.OpenInput{Name: "enc-plain.odp", Data: odpData}); !errors.Is(err, deckapi.ErrNeedsPassword) || !strings.Contains(err.Error(), "enc-plain.odp") {
+		t.Fatalf("no password: %v", err)
+	}
+	const wrong, right = "not-the-one-7Q", "secret"
+	if _, err := web.api.Open(ctx, deckapi.OpenInput{Name: "enc-plain.odp", Data: odpData, Password: []byte(wrong)}); !errors.Is(err, deckapi.ErrWrongPassword) {
+		t.Fatalf("a wrong password: %v", err)
+	}
+	session = call(t, "open with the password", func() (deckapi.Session, error) {
+		return web.api.Open(ctx, deckapi.OpenInput{Name: "enc-plain.odp", Data: odpData, Password: []byte(right)})
+	})
+	if session.Path != "" || session.Format != formats.ODP || session.Compat[len(session.Compat)-1] != formats.Protected {
+		t.Fatalf("opened: %+v", session)
+	}
+	call(t, "edit", func() (deckapi.EditResult, error) {
+		return desktop.api.Edit(ctx, deckapi.EditInput{Session: session.ID, Rev: 0, Place: deckapi.Place{Slide: 0}, Command: deckapi.CommandNewSlide, Text: "blank"})
+	})
+	time.Sleep(3 * time.Second) // a recovery copy would be written 2 s after the change
+	process.Stop()
+	if strings.Contains(process.Output(), wrong) {
+		t.Fatal("a password in the daemon's output")
+	}
+	var copies []string
+	filepath.WalkDir(places.Root, func(path string, entry os.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return nil
+		}
+		if strings.HasSuffix(path, ".xdeck") {
+			copies = append(copies, path)
+		}
+		if data, err := os.ReadFile(path); err == nil && bytes.Contains(data, []byte(wrong)) {
+			t.Errorf("a password in %s", path)
+		}
+		return nil
+	})
+	if len(copies) != 0 {
+		t.Fatalf("recovery copies of a protected deck: %q", copies)
 	}
 }

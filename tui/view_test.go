@@ -207,7 +207,97 @@ func TestForeignFile(t *testing.T) {
 		if err != nil {
 			return false
 		}
-		opened, err := formats.Read(pptx, data)
+		opened, err := formats.Read(pptx, data, nil)
 		return err == nil && strings.HasSuffix(opened.Deck.Deck.Slides[0].Title(), " edited") && !app.current.mirror.Session.Dirty
 	})
+}
+
+// fixtures copies formats' testdata files into a folder of the test's.
+func fixtures(t *testing.T, names ...string) []string {
+	t.Helper()
+	dir := t.TempDir()
+	var paths []string
+	for _, name := range names {
+		data, err := os.ReadFile(filepath.Join("..", "internal", "formats", "testdata", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		paths = append(paths, path)
+	}
+	return paths
+}
+
+// TestReadOnlyFormats: a .ppt and a .key open imported: the status line
+// says so, the bar says the file opens read only, Ctrl+S asks for a name.
+func TestReadOnlyFormats(t *testing.T) {
+	paths := fixtures(t, "plain.ppt", "review.key")
+	d, app, _ := start(t, 120, nil, false, paths...)
+	for _, imported := range []string{"ppt", "key"} {
+		wait(t, d, "the ."+imported, func() bool {
+			for _, deck := range app.decks {
+				if deck.mirror.Session.Imported == imported && deck.mirror.Ready() {
+					app.showDeck(deck.mirror.Session)
+					return app.current == deck
+				}
+			}
+			return false
+		})
+		screen := shot(t, d, "tui-open-"+imported)
+		if !strings.Contains(screen, "(imported from ."+imported+")") || !strings.Contains(screen, "This ."+imported+" file opens read only") {
+			t.Fatalf("the .%s:\n%s", imported, screen)
+		}
+	}
+	d.Press("ctrl+s")
+	wait(t, d, "Save As", func() bool { return strings.Contains(d.Screen(), "Save As") })
+	d.Press("escape")
+}
+
+// TestPassword: an encrypted .odp asks for its password, shown masked; a
+// wrong one keeps the dialog up saying so; the right one opens it (no
+// path; the bar says the password isn't kept). An encrypted .ppt's
+// dialog canceled by Escape opens nothing.
+func TestPassword(t *testing.T) {
+	paths := fixtures(t, "enc-plain.odp", "enc-hand.ppt")
+	d, app, s := start(t, 120, nil, false)
+	app.openPath(paths[0])
+	wait(t, d, "the password dialog", func() bool { return app.asking != nil && strings.Contains(d.Screen(), "is protected by a password") })
+	p := app.asking
+	d.Type("wrong")
+	screen := shot(t, d, "tui-password")
+	if strings.Contains(screen, "wrong") || !strings.Contains(screen, "•••••") {
+		t.Fatalf("not masked:\n%s", screen)
+	}
+	d.Press("enter")
+	wait(t, d, "a wrong password said", func() bool { return strings.Contains(d.Screen(), "doesn't open it") && !p.busy })
+	if p.done || p.field.Len() != 0 {
+		t.Fatal("after a wrong password: closed, or what was typed kept")
+	}
+	d.Type("secret")
+	d.Press("enter")
+	wait(t, d, "the deck", func() bool {
+		return app.current != nil && app.current.mirror.Session.Format == formats.ODP && app.current.mirror.Ready()
+	})
+	session := app.current.mirror.Session
+	if !p.done || session.Path != "" || session.Compat[len(session.Compat)-1] != formats.Protected {
+		t.Fatalf("%v %+v", p.done, session)
+	}
+	if !strings.Contains(deckText(t, s, session.ID), "A plain deck") {
+		t.Fatal("not decrypted")
+	}
+	shot(t, d, "tui-password-opened")
+	app.openPath(paths[1])
+	wait(t, d, "the second dialog", func() bool { return app.asking != p && strings.Contains(d.Screen(), "enc-hand.ppt") })
+	d.Type("se")
+	d.Press("escape")
+	wait(t, d, "the dialog gone", func() bool { return app.asking.done && !strings.Contains(d.Screen(), "is protected by a password") })
+	if !app.asking.canceled {
+		t.Fatal("not canceled")
+	}
+	if st, _ := s.State(context.Background()); len(st.Sessions) != 2 {
+		t.Fatalf("%d sessions after Cancel", len(st.Sessions))
+	}
 }

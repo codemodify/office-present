@@ -127,6 +127,13 @@
       #presenter .body { grid-template-columns: 1fr; }
       #presenter .now { display: none; }
     }
+    dialog#password { border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--text); box-shadow: var(--shadow); padding: 16px 18px; width: min(440px, 92vw); }
+    dialog#password::backdrop { background: rgba(0,0,0,.35); }
+    dialog#password input { width: 100%; margin: 8px 0; padding: 6px 8px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); }
+    dialog#password .problem { color: var(--danger); min-height: 1.4em; margin: 0; }
+    dialog#password .buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
+    dialog#password .buttons button { border: 1px solid var(--line); background: var(--panel); border-radius: 4px; padding: 4px 14px; cursor: pointer; }
+    dialog#password .buttons button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
   </style>
 </head>
 <body>
@@ -162,7 +169,14 @@
   <div id="backstage" hidden></div>
   <div id="show" hidden role="img" aria-live="polite"></div>
   <div id="presenter" hidden></div>
-  <input type="file" id="upload" hidden accept=".xdeck,.pptx,.pptm,.potx,.ppsx,.odp,.otp,.fodp">
+  <input type="file" id="upload" hidden accept=".xdeck,.pptx,.pptm,.potx,.ppsx,.odp,.otp,.fodp,.ppt,.pps,.pot,.key">
+  <dialog id="password" aria-labelledby="passwordTitle">
+    <h3 id="passwordTitle">Password</h3>
+    <p id="passwordText"></p>
+    <input type="password" id="passwordInput" autocomplete="off" spellcheck="false" aria-label="Password">
+    <p class="problem" id="passwordProblem" aria-live="polite"></p>
+    <div class="buttons"><button type="button" class="primary" id="passwordOpen">Open</button><button type="button" id="passwordCancel">Cancel</button></div>
+  </dialog>
   <input type="file" id="picture" hidden accept=".png,.jpg,.jpeg,.gif">
   <div id="toast" role="status" aria-live="polite"></div>
   <script type="module" src="/app.js"></script>

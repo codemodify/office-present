@@ -14,14 +14,15 @@
 // is a second window or a phone: the notes, the next slide, the timer and
 // big buttons, a remote control; both follow the daemon's show.
 
-import { connect, NotConnectedError, type Status } from "app-client-typescript";
+import { connect, NotConnectedError, RemoteError, type Status } from "app-client-typescript";
 import {
 	CommandAnimate, CommandBackspace, CommandCut, CommandDelete, CommandEnter, CommandGeometry, CommandLayout, CommandLineBreak, CommandLink,
 	CommandMoveSlide, CommandNewSlide, CommandNudge, CommandPaste, CommandPicture, CommandSection, CommandShape, CommandShapes, CommandSize,
+	CodeNeedsPassword, CodeWrongPassword,
 	CommandTab, CommandTheme, CommandTransition, CommandTransitionAll, CommandType, newPresentations, presentationsStates,
 	ShowBlack, ShowEnd, ShowGoTo, ShowNext, ShowPause, ShowPrev, ShowReset, ShowResume, ShowStart, ShowWhite, Stale, StateEvent, Unsaved,
 } from "./deckapi.ts";
-import type { EditInput, Place, Presentations, Session, Shape, Show, State, Template, View } from "./deckapi.ts";
+import type { EditInput, OpenInput, Place, Presentations, Session, Shape, Show, State, Template, View } from "./deckapi.ts";
 import { endOf, placeSelection, render, selectionOf } from "./editor.ts";
 
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
@@ -1016,10 +1017,15 @@ function renderBars(): void {
 		}
 		bars.appendChild(element);
 	};
-	if (s && s.compat && s.compat.length > 0 && !dismissedCompat.has(s.id)) {
-		const lines = s.compat;
-		bar(`This file holds what can't be saved back exactly: ${lines[0]}${lines.length > 1 ? ` (and ${lines.length - 1} more)` : ""}.`,
-			["Details", () => window.alert("Saving keeps the file's format. What it holds that can't be edited or written exactly:\n\n- " + lines.join("\n- "))],
+	if (s && ((s.compat && s.compat.length > 0) || s.imported) && !dismissedCompat.has(s.id)) {
+		const lines = s.compat ?? [];
+		const more = lines.length > 0 ? `${lines[0]}${lines.length > 1 ? ` (and ${lines.length - 1} more)` : ""}` : "";
+		// a format only read (.ppt, .key): it opens read only
+		const intro = s.imported ? `A .${s.imported} file is only read here: Save As writes another format, the original is never written over.` +
+			(lines.length > 0 ? " What it holds that can't be read or edited exactly:" : "")
+			: "Saving keeps the file's format. What it holds that can't be edited or written exactly:";
+		bar(s.imported ? `This .${s.imported} file opens read only (Save As writes another format)${more ? ": " + more : ""}.` : `This file holds what can't be saved back exactly: ${more}.`,
+			["Details", () => window.alert(intro + (lines.length > 0 ? "\n\n- " + lines.join("\n- ") : ""))],
 			["Dismiss", () => { dismissedCompat.add(s.id); renderBars(); }]);
 	}
 	if (s?.notice) bar(s.notice);
@@ -1154,6 +1160,69 @@ function fromBase64(text: string): Uint8Array<ArrayBuffer> {
 	return out;
 }
 
+// openFile opens a file by the daemon. An encrypted one (.ppt, .odp)
+// asks for its password (askPassword), again while it is wrong; Cancel
+// opens nothing (undefined). The password is sent once a try, in Open's
+// input over the session's connection (never in a URL), and dropped.
+async function openFile(input: OpenInput, name: string): Promise<Session | undefined> {
+	let wrong = false;
+	for (;;) {
+		try {
+			return await api!.Open(input);
+		} catch (error) {
+			if (!(error instanceof RemoteError) || !(error.is(CodeNeedsPassword) || error.is(CodeWrongPassword))) throw error;
+			wrong = error.is(CodeWrongPassword);
+		} finally {
+			delete input.password;
+		}
+		const typed = await askPassword(name, wrong);
+		if (typed === null) return undefined;
+		input.password = toBase64(new TextEncoder().encode(typed));
+	}
+}
+
+// askPassword shows the password dialog: a masked input the browser keeps
+// no history of (autocomplete off, in no form); the password typed, or
+// null for Cancel (or Escape). wrong says the last one did not open it.
+function askPassword(name: string, wrong: boolean): Promise<string | null> {
+	const dialog = $("password") as HTMLDialogElement;
+	const input = $("passwordInput") as HTMLInputElement;
+	$("passwordText").textContent = `“${name}” is protected by a password. Type it to open the file.`;
+	$("passwordProblem").textContent = wrong ? "That password doesn't open it. Try again." : "";
+	input.value = "";
+	return new Promise((resolve) => {
+		const finish = (typed: string | null) => {
+			dialog.removeEventListener("keydown", keys);
+			$("passwordOpen").removeEventListener("click", open);
+			$("passwordCancel").removeEventListener("click", cancel);
+			dialog.removeEventListener("cancel", cancel);
+			input.value = "";
+			if (dialog.open) dialog.close();
+			resolve(typed);
+		};
+		const open = () => {
+			if (input.value !== "") finish(input.value);
+		};
+		const cancel = (event?: Event) => {
+			event?.preventDefault();
+			finish(null);
+		};
+		const keys = (event: KeyboardEvent) => {
+			event.stopPropagation(); // the page's shortcuts stay out of it
+			if (event.key === "Enter" && event.target === input) {
+				event.preventDefault();
+				open();
+			}
+		};
+		dialog.addEventListener("keydown", keys);
+		$("passwordOpen").addEventListener("click", open);
+		$("passwordCancel").addEventListener("click", cancel);
+		dialog.addEventListener("cancel", cancel);
+		dialog.showModal();
+		input.focus();
+	});
+}
+
 function toBase64(data: Uint8Array): string {
 	let binary = "";
 	for (let i = 0; i < data.length; i += 0x8000) binary += String.fromCharCode(...data.subarray(i, i + 0x8000));
@@ -1221,7 +1290,8 @@ $("upload").addEventListener("change", async (event) => {
 	input.value = "";
 	if (!file || !api) return;
 	try {
-		const s = await api.Open({ name: file.name, data: toBase64(new Uint8Array(await file.arrayBuffer())) });
+		const s = await openFile({ name: file.name, data: toBase64(new Uint8Array(await file.arrayBuffer())) }, file.name);
+		if (!s) return; // its password not given: nothing opened
 		current = s.id;
 		slide = 0;
 		hideBackstage();
@@ -1454,7 +1524,8 @@ async function folder(content: HTMLElement, path: string): Promise<void> {
 	for (const entry of listing.entries ?? []) {
 		if (entry.folder) item("📁 " + entry.name, () => void folder(content, entry.path));
 		else item(entry.name, () => {
-			api!.Open({ path: entry.path }).then((s) => {
+			openFile({ path: entry.path }, entry.name).then((s) => {
+				if (!s) return; // its password not given: nothing opened
 				current = s.id;
 				slide = 0;
 				staleAll = true;
