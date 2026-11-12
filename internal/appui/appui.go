@@ -58,16 +58,19 @@ var own = []commands.Command{
 	{ID: "home.cut", Label: "Cut", Keys: []string{"ctrl+x"}, Icon: "cut"},
 	{ID: "home.copy", Label: "Copy", Keys: []string{"ctrl+c"}, Icon: "copy"},
 	{ID: "home.paste", Label: "Paste", Keys: []string{"ctrl+v"}, Icon: "paste"},
-	{ID: "insert.picture", Label: "Picture", Keywords: []string{"image", "photo"}},
+	{ID: "insert.picture", Label: "Picture", Icon: "image", Keywords: []string{"image", "photo"}},
 	{ID: "insert.link", Label: "Link", Keys: []string{"ctrl+k"}, Icon: "link", Keywords: []string{"hyperlink", "url"}},
 	{ID: "home.section", Label: "Section", Layer: commands.Advanced, Keywords: []string{"group", "chapter"}},
-	{ID: "slideshow.frombeginning", Label: "From Beginning", Keys: []string{"f5"}, Keywords: []string{"present", "show", "start"}},
+	{ID: "slideshow.frombeginning", Label: "From Beginning", Icon: "play", Keys: []string{"f5"}, Keywords: []string{"present", "show", "start"}},
 	{ID: "slideshow.fromcurrent", Label: "From Current Slide", Keys: []string{"shift+f5"}, Keywords: []string{"present", "show"}},
 	{ID: "slideshow.presenter", Label: "Presenter View", Toggle: true, Keywords: []string{"notes", "timer", "next slide"}},
 	{ID: "view.notes", Label: "Notes", Toggle: true, Keywords: []string{"speaker", "notes pane"}},
 	{ID: "view.preview", Label: "Preview", Toggle: true, Keywords: []string{"picture", "image", "kitty", "sixel"}},
 	{ID: "view.menubar", Label: "Menu bar", Toggle: true, Layer: commands.Advanced, Keywords: []string{"classic", "menus"}},
 }
+
+// dropIcons are the dropdowns' stock icons (R147).
+var dropIcons = map[string]string{"home.shapes": "shapes", "insert.shapes": "shapes", "home.newslidegallery": "slide", "home.layout": "layout"}
 
 // Layouts are the standard layouts the New slide and Layout galleries
 // offer (the themes' six), with their words.
@@ -145,6 +148,7 @@ func Build(m func() *mirror.Mirror, hooks Hooks) (*App, error) {
 			made.Layer = commands.Advanced
 		case "home.newslide":
 			made.Keywords = []string{"add", "slide"}
+			made.Icon = "slide" // R147
 		case "slideshow.hide":
 			made.Keywords = []string{"skip", "hide"}
 		}
@@ -256,6 +260,9 @@ func Build(m func() *mirror.Mirror, hooks Hooks) (*App, error) {
 	if a.Registry.Get("file.save") != nil {
 		quick = append([]string{"file.save"}, quick...)
 	}
+	if a.Registry.Get("slideshow.frombeginning") != nil { // Present (5.1; R147's play)
+		quick = append(quick, "slideshow.frombeginning")
+	}
 	r.SetQuickAccess(quick...)
 	a.Ribbon = r
 	return a, nil
@@ -276,7 +283,7 @@ func (thisRef *App) tabs() []*ribbon.Tab {
 	}
 	dropdown := func(id, label, tip string, choices []string) ribbon.Item {
 		if thisRef.Registry.Get(id) == nil {
-			thisRef.Registry.MustAdd(&commands.Command{ID: id, Label: label, Run: func() {}})
+			thisRef.Registry.MustAdd(&commands.Command{ID: id, Label: label, Icon: dropIcons[id], Run: func() {}})
 		}
 		it := ribbon.Item{Kind: ribbon.Dropdown, Command: id, Label: label, KeyTip: tip}
 		for _, c := range choices {

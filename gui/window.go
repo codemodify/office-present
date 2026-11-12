@@ -80,14 +80,12 @@ func (thisRef *guiApp) newDeckWindow(session deckapi.Session) (*deckWindow, erro
 	w.shell = rgui.NewShell(app.Ribbon, w.body, w.page)
 	w.shell.OnPrefs = thisRef.prefsChanged
 	thisRef.applyPrefs(app.Ribbon)
-	// the quick access bar, Present and the command search above the
-	// ribbon (5.1: PowerPoint keeps them in its title bar; the window's
-	// frame is the system's here)
+	// the quick access bar (Present among its buttons: play, R147) and
+	// the command search above the ribbon (5.1: PowerPoint keeps them in
+	// its title bar; the window's frame is the system's here)
 	search := widgets.NewButton("Search (Alt+Q)", func() { w.shell.OpenSearch() })
 	search.SetAccessibleName("Search commands")
-	present := widgets.NewButton("Present", func() { w.startShow(-1) })
-	present.SetAccessibleName("Present from the beginning (F5)")
-	top := widgets.NewRow(rgui.NewQuickAccess(w.shell.Ribbon), widgets.NewStretch(), present, search).WithGap(8).WithPadding(4, 2, 8, 2)
+	top := widgets.NewRow(rgui.NewQuickAccess(w.shell.Ribbon), widgets.NewStretch(), search).WithGap(8).WithPadding(4, 2, 8, 2)
 	root := widgets.NewColumn(widgets.NewBox(widgets.BackgroundSurface, top))
 	root.AddFlex(w.shell, 1)
 	window.SetContent(root)
