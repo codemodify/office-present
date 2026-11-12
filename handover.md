@@ -223,6 +223,15 @@ image, shapes, text-box, slide; words meanwhile).
   report line, so the password line now comes first (in office-documents
   too).
 
+## The close fix (2026-11-13, the owner's report via the suite session)
+c3da7ac: closing a changed new deck with Yes asked for a name and saved
+but left the window open; Save As now takes what to do once saved
+(saveAsThen) and Yes closes after it; a canceled Save As keeps the
+window, Cancel keeps it, No closes unsaved. The file dialogs take a
+test's answer (deckWindow.pick). gui TestCloseAsks drives the three
+buttons through the close request (yes failed before). Yes and No worked
+already (desktop-ui-widgets' MessageBox answers before dismissing).
+
 ## Found in office-shared
 The three slideedit bugs are fixed there and adopted (above). Still
 open there: empty notes after an undo, or after the caret visits a
