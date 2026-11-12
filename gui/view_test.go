@@ -655,3 +655,82 @@ func tinyPNG(t *testing.T) []byte {
 	}
 	return buf.Bytes()
 }
+
+// TestTable: Insert > Table (2 × 2) puts the caret in its first cell;
+// typing and Tab fill the cells, Tab past the last adds a row; Table
+// Layout's Insert column right (of the caret's: the first); the daemon's
+// deck alike.
+func TestTable(t *testing.T) {
+	application, app, s := start(t)
+	w := app.order[0]
+	reg := w.ui.Registry
+	if err := reg.Run("table.2x2", commands.ViaButton); err != nil {
+		t.Fatal(err)
+	}
+	e := w.mirror.Editor
+	wait(t, application, "the table", func() bool { return e.Editing() && strings.Contains(e.Text.Caret().C, "/cell:0:0") && !w.mirror.Syncing() })
+	w.window.RequestFocus(w.view)
+	for i, word := range []string{"Item", "Cost", "Rent", "1,200", "Travel"} {
+		if i > 0 {
+			w.window.Press(platform.KeyTab)
+		}
+		w.window.Type(word)
+	}
+	if c := reg.Get("table.insertcolumn"); c == nil || !c.IsEnabled() {
+		t.Fatal("Table Layout's Insert column is not offered in a cell")
+	}
+	if err := reg.Run("table.insertcolumn", commands.ViaButton); err != nil {
+		t.Fatal(err)
+	}
+	id := w.mirror.Session.ID
+	wait(t, application, "the daemon's table", func() bool {
+		text := deckText(t, s, id)
+		return !w.mirror.Syncing() && strings.Contains(text, "| Item | | Cost |") && strings.Contains(text, "| Rent | | 1,200 |") && strings.Contains(text, "| Travel | | |")
+	})
+	w.window.Press(platform.KeyEscape)
+	shot(t, application, w.window, "gui-table")
+}
+
+// TestChart: Insert > Chart > Column adds a chart drawn live, selected;
+// Edit Data shows its grid; a value, the title and the type changed with
+// a series added reach the daemon as another part; the canvas draws it.
+func TestChart(t *testing.T) {
+	application, app, s := start(t)
+	w := app.order[0]
+	reg := w.ui.Registry
+	if c := reg.Get("chart.editdata"); c == nil || c.IsEnabled() {
+		t.Fatal("Edit Data offered with no chart selected, or not at all")
+	}
+	if err := reg.Run("chart.column", commands.ViaButton); err != nil {
+		t.Fatal(err)
+	}
+	wait(t, application, "the chart", func() bool { _, ok := w.selectedChart(); return ok && !w.mirror.Syncing() })
+	shot(t, application, w.window, "gui-chart")
+	if err := reg.Run("chart.editdata", commands.ViaButton); err != nil {
+		t.Fatal(err)
+	}
+	application.PumpOnce()
+	p := w.chart
+	if p == nil || len(p.data.Rows) != 5 {
+		t.Fatal("no Edit Data dialog")
+	}
+	shot(t, application, w.window, "gui-chart-data")
+	pressIn(t, w, "Add series")
+	if len(p.data.Rows[0]) != 5 || p.data.Rows[0][4] != "Series 4" {
+		t.Fatalf("Add series: %q", p.data.Rows[0])
+	}
+	p.data.Rows[1][4] = "7"
+	p.title.SetText("Sales")
+	p.data.Title = "Sales"
+	p.kind.Select(2) // line
+	pressIn(t, w, "OK")
+	id := w.mirror.Session.ID
+	wait(t, application, "the daemon's chart", func() bool {
+		if w.mirror.Syncing() {
+			return false
+		}
+		got, ok := w.selectedChart()
+		return ok && got.Type == "line" && got.Title == "Sales" && got.Rows[1][4] == "7" && strings.Contains(deckText(t, s, id), "![Sales](media/")
+	})
+	shot(t, application, w.window, "gui-chart-edited")
+}

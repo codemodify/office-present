@@ -148,6 +148,13 @@ func (thisRef *slideView) KeyPress(k widget.KeyEvent) bool {
 				return thisRef.do(deckapi.EditInput{Command: deckapi.CommandEnter})
 			}
 		case platform.KeyTab:
+			if !ctrl && !alt && strings.Contains(e.Text.Caret().C, "/cell:") { // a table: the next cell, Shift the previous
+				by := 1
+				if shift {
+					by = -1
+				}
+				return thisRef.do(deckapi.EditInput{Command: deckapi.CommandNextCell, By: by})
+			}
 			if !ctrl && !alt && !shift && e.Text.List() == docedit.ListNone {
 				return thisRef.do(deckapi.EditInput{Command: deckapi.CommandTab})
 			}

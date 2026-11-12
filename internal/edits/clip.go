@@ -359,3 +359,4 @@ func ShapesPicture(e *slideedit.Editor, format string) ([]byte, error) {
 	}
 	return out.Bytes(), err
 }
+

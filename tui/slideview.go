@@ -87,6 +87,14 @@ func (thisRef *slideView) Handle(ev ui.Event) bool {
 				if !ctrl && !alt {
 					return thisRef.do(deckapi.EditInput{Command: deckapi.CommandDelete})
 				}
+			case input.KeyTab:
+				if !ctrl && !alt && strings.Contains(e.Text.Caret().C, "/cell:") { // a table: the next cell, Shift the previous
+					by := 1
+					if shift {
+						by = -1
+					}
+					return thisRef.do(deckapi.EditInput{Command: deckapi.CommandNextCell, By: by})
+				}
 			case input.KeyEnter:
 				if !ctrl && !alt {
 					if shift {

@@ -18,9 +18,11 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"github.com/codemodify/office-present/deckapi"
 	"github.com/codemodify/office-shared/bundle"
+	"github.com/codemodify/office-shared/chart"
 	"github.com/codemodify/office-shared/deck"
 	"github.com/codemodify/office-shared/deckbundle"
 	"github.com/codemodify/office-shared/doc"
@@ -32,11 +34,13 @@ import (
 	odp "github.com/codemodify/office-shared/odf/presentation"
 	"github.com/codemodify/office-shared/ooxml/opc"
 	"github.com/codemodify/office-shared/ooxml/pptx"
+	pl "github.com/codemodify/office-shared/pagelayout"
 	"github.com/codemodify/office-shared/render/image"
 	"github.com/codemodify/office-shared/render/image/svg"
 	"github.com/codemodify/office-shared/render/pdf"
 	"github.com/codemodify/office-shared/render/pdf/deckpdf"
 	"github.com/codemodify/office-shared/render/slide"
+	"github.com/codemodify/office-shared/render/slide/charts"
 )
 
 // The formats' IDs.
@@ -275,8 +279,26 @@ func write(d *deckbundle.Document, format string, w io.Writer) (*report.Report, 
 // media, the bundled faces alone (installed fonts: an open question for
 // the owner, office-shared's handover).
 func SlideOptions(d *deckbundle.Document) slide.Options {
-	return slide.Options{Media: d.Media}
+	o := slide.Options{Media: d.Media}
+	if lab := Labeler(); lab != nil && d.Bundle != nil {
+		o.Embed = charts.Embed(d.Bundle, lab, ChartOptions) // charts drawn live from their workbooks
+	}
+	return o
 }
+
+var labeler struct {
+	once sync.Once
+	lab  *pl.Labeler
+}
+
+// Labeler shapes the charts' texts (made once; nil when no font loads).
+func Labeler() *pl.Labeler {
+	labeler.once.Do(func() { labeler.lab, _ = pl.NewLabeler(pl.Options{}) })
+	return labeler.lab
+}
+
+// ChartOptions are how charts are drawn on slides.
+var ChartOptions = chart.Options{FontSize: 14}
 
 // PDFOptions are a PDF's: handouts (slides a page) and notes.
 type PDFOptions struct {

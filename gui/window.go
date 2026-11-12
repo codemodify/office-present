@@ -44,6 +44,7 @@ type deckWindow struct {
 	bars    *widgets.FlexBox
 	show    *showWindow
 	setup   *setupPrompt // Set Up Slide Show, while it is up
+	chart   *chartPrompt // Edit Data, while it is up
 	running *deckapi.Show // the daemon's show of this deck, when one runs
 	// presenter is the presenter view's switch (Slide Show > Presenter
 	// View), the settings' at first.
@@ -326,6 +327,7 @@ func (thisRef *deckWindow) hooks() appui.Hooks {
 			"insert.link":             thisRef.insertLink,
 			"slideshow.frombeginning": func() { thisRef.startShow(-1) },
 			"slideshow.setup":         func() { thisRef.setUpShow() },
+			"chart.editdata":          func() { thisRef.editChart() },
 			"slideshow.fromcurrent": func() {
 				if thisRef.mirror.Ready() {
 					thisRef.startShow(thisRef.mirror.Editor.Index())
@@ -348,7 +350,7 @@ func (thisRef *deckWindow) hooks() appui.Hooks {
 			"slideshow.presenter": func() bool { return thisRef.app.state.Settings.Presenter },
 			"view.menubar":        func() bool { return thisRef.ui.Ribbon.Prefs().MenuBar },
 		},
-		Enabled: map[string]func() bool{"file.new": always, "file.open": always, "file.options": always, "view.menubar": always,
+		Enabled: map[string]func() bool{"chart.editdata": func() bool { _, ok := thisRef.selectedChart(); return ok }, "file.new": always, "file.open": always, "file.options": always, "view.menubar": always,
 			"slideshow.presenter": always, "slideshow.setup": always},
 	}
 }

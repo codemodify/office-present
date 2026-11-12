@@ -323,3 +323,43 @@ func TestCopyPasteShapes(t *testing.T) {
 		return !app.current.mirror.Syncing() && strings.Count(deckText(t, s, id), "shape=ellipse") == 1
 	})
 }
+
+// TestTable: Insert > Table, typing and Tab through the cells reach the
+// daemon; the cells show in the frame.
+func TestTable(t *testing.T) {
+	d, app, s := start(t, 120, nil, false)
+	if err := app.ui.Registry.Run("table.2x2", commands.ViaButton); err != nil {
+		t.Fatal(err)
+	}
+	e := app.current.mirror.Editor
+	wait(t, d, "the table", func() bool { return e.Editing() && strings.Contains(e.Text.Caret().C, "/cell:0:0") })
+	d.Type("Item")
+	d.Press("tab")
+	d.Type("Cost")
+	d.Press("tab")
+	d.Type("Rent")
+	id := app.current.mirror.Session.ID
+	wait(t, d, "the daemon's table", func() bool {
+		return !app.current.mirror.Syncing() && strings.Contains(deckText(t, s, id), "| Item | Cost |") && strings.Contains(deckText(t, s, id), "| Rent | |")
+	})
+	if screen := shot(t, d, "tui-table"); !strings.Contains(screen, "Cost") {
+		t.Fatalf("the cells are not shown:\n%s", screen)
+	}
+}
+
+// TestChart: Insert > Chart reaches the daemon as a box embedding its
+// workbook.
+func TestChart(t *testing.T) {
+	d, app, s := start(t, 120, nil, false)
+	if err := app.ui.Registry.Run("chart.pie", commands.ViaButton); err != nil {
+		t.Fatal(err)
+	}
+	id := app.current.mirror.Session.ID
+	wait(t, d, "the daemon's chart", func() bool {
+		text := deckText(t, s, id)
+		return !app.current.mirror.Syncing() && strings.Contains(text, `{src="parts/chart-`) && strings.Contains(text, "chart=chart")
+	})
+	if app.ui.Registry.Get("chart.editdata") != nil {
+		t.Fatal("Edit Data offered in the terminal, which has no dialog for it")
+	}
+}

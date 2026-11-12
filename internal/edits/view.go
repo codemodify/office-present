@@ -50,6 +50,10 @@ func View(d *deckbundle.Document, slide int) (deckapi.View, error) {
 			name := ContainerName(s, sh)
 			out.Text = deckapi.Text{C: name, Blocks: Reflow(name, sh.Body)}
 		}
+		out.Table = TableOf(sh)
+		if c, ok := ChartOf(d.Bundle, sh); ok {
+			out.Chart = &c
+		}
 		v.Shapes = append(v.Shapes, out)
 	}
 	notes := "slide:" + s.ID() + "/notes"

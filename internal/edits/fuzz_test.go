@@ -1,6 +1,7 @@
 package edits
 
 import (
+	"strconv"
 	"testing"
 
 	"github.com/codemodify/office-present/deckapi"
@@ -33,7 +34,7 @@ func FuzzReplay(f *testing.F) {
 			}
 			var in deckapi.EditInput
 			reselect := false
-			switch script[i] % 22 {
+			switch script[i] % 27 {
 			case 0:
 				m.Go(arg % m.Count())
 				reselect = true
@@ -87,6 +88,18 @@ func FuzzReplay(f *testing.F) {
 				in = deckapi.EditInput{Command: "arrange.front"}
 			case 21:
 				in = deckapi.EditInput{Command: deckapi.CommandTransition, Text: Transitions[arg%len(Transitions)]}
+			case 22:
+				in = deckapi.EditInput{Command: deckapi.CommandTable, Text: strconv.Itoa(arg%4+1) + "x" + strconv.Itoa(arg%3+1)}
+			case 23:
+				in = deckapi.EditInput{Command: deckapi.CommandNextCell, By: arg%2*2 - 1}
+			case 24:
+				in = deckapi.EditInput{Command: TableCommands[arg%len(TableCommands)]}
+			case 25:
+				in = deckapi.EditInput{Command: deckapi.CommandChart, Text: ChartTypes[arg%len(ChartTypes)]}
+			case 26:
+				if c, _ := CopyShapes(m); c != nil {
+					in = deckapi.EditInput{Command: deckapi.CommandPasteShapes, Data: c.Encode()}
+				}
 			}
 			if in.Command == "" {
 				continue

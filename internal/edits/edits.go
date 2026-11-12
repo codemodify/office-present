@@ -39,8 +39,7 @@ import (
 // daemon's history undoes and redoes, Select all changes no deck, and
 // the documents' commands a slide does not offer.
 var Local = map[string]bool{"edit.undo": true, "edit.redo": true, "edit.selectall": true, "review.track": true,
-	"review.markup": true, "insert.pagebreak": true, "insert.table": true, "table.insertrow": true,
-	"table.insertrowabove": true, "table.insertcolumn": true, "table.deleterow": true,
+	"review.markup": true, "insert.pagebreak": true, "insert.table": true,
 	"style.Normal": true, "style.Heading 1": true, "style.Heading 2": true, "style.Heading 3": true}
 
 // Text are the text's commands a slide offers (docedit's): they edit the
@@ -302,6 +301,22 @@ func Apply(e *slideedit.Editor, registry *Commands, in deckapi.EditInput) error 
 		return geometry(e, in.Boxes)
 	case deckapi.CommandSlide:
 		return replaceSlide(e, in.Text)
+	case deckapi.CommandTable:
+		return table(e, in.Text)
+	case deckapi.CommandNextCell:
+		if !e.Editing() || !strings.Contains(e.Text.Caret().C, "/cell:") {
+			return errors.New("put the caret in a table's cell first")
+		}
+		return t.NextCell(in.By < 0)
+	case deckapi.CommandChart:
+		e.StopEditing()
+		return insertChart(e, in.Text)
+	case deckapi.CommandChartData:
+		e.StopEditing()
+		return setChart(e, in.Text)
+	case deckapi.CommandTableCells:
+		e.StopEditing()
+		return setTable(e, in.Text)
 	case deckapi.CommandPasteShapes:
 		e.StopEditing()
 		return PasteShapes(e, in.Data)
@@ -431,7 +446,11 @@ func length(v float64) string {
 
 // box adds a box's Djot on the shown slide, on top, and selects it.
 func addBox(e *slideedit.Editor, id string, x, y, w, h float64, extra, body string, pre ...ops.Op) error {
-	text := fmt.Sprintf("{#%s x=%s y=%s w=%s h=%s%s}\n::: box\n%s\n:::\n", id, length(x), length(y), length(w), length(h), extra, body)
+	fence := ":::"
+	for strings.Contains(body, fence) { // a div inside (an embed): a longer fence
+		fence += ":"
+	}
+	text := fmt.Sprintf("{#%s x=%s y=%s w=%s h=%s%s}\n%s box\n%s\n%s\n", id, length(x), length(y), length(w), length(h), extra, fence, body, fence)
 	add := &deckops.AddBox{Slide: e.Slide().ID(), At: len(e.Slide().Shapes), Box: text}
 	if err := batch(e, append(pre, add)); err != nil {
 		return err

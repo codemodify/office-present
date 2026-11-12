@@ -64,6 +64,8 @@ var own = []commands.Command{
 	{ID: "slideshow.frombeginning", Label: "From Beginning", Icon: "play", Keys: []string{"f5"}, Keywords: []string{"present", "show", "start"}},
 	{ID: "slideshow.fromcurrent", Label: "From Current Slide", Keys: []string{"shift+f5"}, Keywords: []string{"present", "show"}},
 	{ID: "slideshow.presenter", Label: "Presenter View", Toggle: true, Keywords: []string{"notes", "timer", "next slide"}},
+	{ID: "chart.editdata", Label: "Edit Data", Icon: "table", Keywords: []string{"chart", "data", "series", "values"},
+		Tip: "The selected chart's type, title and data"},
 	{ID: "slideshow.setup", Label: "Set Up Slide Show", Keywords: []string{"monitor", "screen", "projector", "display", "presenter"},
 		Tip: "The screen the slides show on, and the presenter view on another"},
 	{ID: "view.notes", Label: "Notes", Toggle: true, Keywords: []string{"speaker", "notes pane"}},
@@ -71,8 +73,12 @@ var own = []commands.Command{
 	{ID: "view.menubar", Label: "Menu bar", Toggle: true, Layer: commands.Advanced, Keywords: []string{"classic", "menus"}},
 }
 
+// TableSizes are Insert > Table's sizes (rows x columns, a header row
+// first).
+var TableSizes = []string{"2x2", "2x3", "3x3", "3x4", "4x4", "5x3", "5x5"}
+
 // dropIcons are the dropdowns' stock icons (R147).
-var dropIcons = map[string]string{"home.shapes": "shapes", "insert.shapes": "shapes", "home.newslidegallery": "slide", "home.layout": "layout"}
+var dropIcons = map[string]string{"home.shapes": "shapes", "insert.shapes": "shapes", "home.newslidegallery": "slide", "home.layout": "layout", "insert.tables": "table-insert", "insert.charts": "chart-column"}
 
 // Layouts are the standard layouts the New slide and Layout galleries
 // offer (the themes' six), with their words.
@@ -183,6 +189,14 @@ func Build(m func() *mirror.Mirror, hooks Hooks) (*App, error) {
 		a.Registry.MustAdd(&commands.Command{ID: "design.size" + strings.ReplaceAll(size, ":", "x"), Label: label, Toggle: true,
 			Keywords: []string{"slide size", "aspect"}, Run: do(deckapi.EditInput{Command: deckapi.CommandSize, Text: size}), Enabled: ready,
 			Checked: func() bool { return ready() && edits.SlideSize(editor().Styles) == size }})
+	}
+	for _, kind := range edits.ChartTypes {
+		a.Registry.MustAdd(&commands.Command{ID: "chart." + kind, Label: title(kind) + " chart", Keywords: []string{"chart", "graph", "plot"},
+			Run: do(deckapi.EditInput{Command: deckapi.CommandChart, Text: kind}), Enabled: ready})
+	}
+	for _, size := range TableSizes {
+		a.Registry.MustAdd(&commands.Command{ID: "table." + size, Label: strings.Replace(size, "x", " × ", 1) + " table",
+			Keywords: []string{"table", "grid", "rows", "columns"}, Run: do(deckapi.EditInput{Command: deckapi.CommandTable, Text: size}), Enabled: ready})
 	}
 	for _, p := range edits.Shapes {
 		a.Registry.MustAdd(&commands.Command{ID: "shape." + p, Label: shapeLabels[p], Keywords: []string{"shape", "draw"},
@@ -340,10 +354,14 @@ func (thisRef *App) tabs() []*ribbon.Tab {
 	))
 	tabs = append(tabs, tab(&ribbon.Tab{ID: "insert", Label: "Insert", KeyTip: "N"},
 		group("slides", "Slides", B(large(btn("home.newslide", "I")))),
+		group("tables", "Tables", B(dropdown("insert.tables", "Table", "T", ids("table.", TableSizes...)))),
 		group("images", "Images", B(large(btn("insert.picture", "P")))),
-		group("illustrations", "Illustrations", B(dropdown("insert.shapes", "Shapes", "SH", ids("shape.", edits.Shapes...)))),
+		group("illustrations", "Illustrations", B(dropdown("insert.shapes", "Shapes", "SH", ids("shape.", edits.Shapes...))),
+			B(dropdown("insert.charts", "Chart", "C", ids("chart.", edits.ChartTypes...))), B(btn("chart.editdata", "ED"))),
 		group("text", "Text", B(large(btn("insert.textbox", "X")))),
 		group("links", "Links", B(btn("insert.link", "K"))),
+		group("tablelayout", "Table Layout", B(btn("table.insertrow", "RB")), btn("table.insertrowabove", "RA"),
+			B(btn("table.insertcolumn", "CR")), B(btn("table.deleterow", "DR"))),
 	))
 	tabs = append(tabs, tab(&ribbon.Tab{ID: "design", Label: "Design", KeyTip: "G"},
 		group("themes", "Themes", B(gallery("design.themes", "Themes", "H", ids("theme.", themes...)))),
