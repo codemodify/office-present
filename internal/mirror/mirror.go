@@ -111,6 +111,11 @@ func (thisRef *Mirror) failed(err error) {
 // Ready tells the first snapshot is loaded.
 func (thisRef *Mirror) Ready() bool { return thisRef.Editor != nil }
 
+// Doing tells the mirror is applying a command or a snapshot to its
+// editor: a renderer listening to the editor's changes tells its own
+// from the mirror's.
+func (thisRef *Mirror) Doing() bool { return thisRef.doing }
+
 // Syncing tells a snapshot is on its way.
 func (thisRef *Mirror) Syncing() bool { return thisRef.syncing }
 

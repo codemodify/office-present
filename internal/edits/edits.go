@@ -394,7 +394,12 @@ func SlideText(st *deck.Styles, id, layout string) string {
 // the shown one and shows it.
 func newSlide(e *slideedit.Editor, layout string) error {
 	if layout == "" {
+		// the shown slide's; after a title slide, title and content
+		// (PowerPoint's Ctrl+M)
 		layout = e.Slide().Layout()
+		if layout == "title" && e.Styles.Has("title-content") {
+			layout = "title-content"
+		}
 	}
 	if !e.Styles.Has(layout) {
 		return fmt.Errorf("the deck has no layout %q", layout)
