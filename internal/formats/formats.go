@@ -152,7 +152,7 @@ func Read(name string, data, password []byte) (*Opened, error) {
 	// a password is sent only after ErrNeedsPassword: the file was encrypted
 	if len(password) > 0 && (format == ODP || format == PPT) {
 		opened.Protected = true
-		opened.Compat = append(opened.Compat, Protected)
+		opened.Compat = append([]string{Protected}, opened.Compat...) // first: the bar says it
 	}
 	return opened, nil
 }

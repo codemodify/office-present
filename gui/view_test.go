@@ -371,7 +371,7 @@ func TestPassword(t *testing.T) {
 		t.Fatalf("the dialog: done %v, %d characters", p.done, p.field.Len())
 	}
 	session := app.order[1].mirror.Session
-	if session.Path != "" || session.Format != formats.ODP || session.Compat[len(session.Compat)-1] != formats.Protected {
+	if session.Path != "" || session.Format != formats.ODP || session.Compat[0] != formats.Protected {
 		t.Fatalf("%+v", session)
 	}
 	if !strings.Contains(deckText(t, s, session.ID), "A plain deck") {

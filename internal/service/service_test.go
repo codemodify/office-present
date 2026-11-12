@@ -434,7 +434,7 @@ func TestPasswordAndImports(t *testing.T) {
 	if !bytes.Equal(password, make([]byte, 6)) || !bytes.Equal(wrong, make([]byte, 5)) {
 		t.Errorf("the passwords were not wiped: %q %q", password, wrong)
 	}
-	if session.Path != "" || session.Format != formats.ODP || len(session.Compat) == 0 || session.Compat[len(session.Compat)-1] != formats.Protected {
+	if session.Path != "" || session.Format != formats.ODP || len(session.Compat) == 0 || session.Compat[0] != formats.Protected {
 		t.Fatalf("opened: %+v", session)
 	}
 	m := newMirror(t, s, session.ID)

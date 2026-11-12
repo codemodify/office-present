@@ -149,7 +149,7 @@ func TestPasswords(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", c.file, err)
 		}
-		if !opened.Protected || len(opened.Compat) == 0 || opened.Compat[len(opened.Compat)-1] != Protected {
+		if !opened.Protected || len(opened.Compat) == 0 || opened.Compat[0] != Protected {
 			t.Errorf("%s: protected %v, compatibility %q", c.file, opened.Protected, opened.Compat)
 		}
 		if text := string(opened.Deck.Deck.Canonical()); !strings.Contains(text, c.want) {

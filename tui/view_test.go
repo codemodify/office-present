@@ -282,7 +282,7 @@ func TestPassword(t *testing.T) {
 		return app.current != nil && app.current.mirror.Session.Format == formats.ODP && app.current.mirror.Ready()
 	})
 	session := app.current.mirror.Session
-	if !p.done || session.Path != "" || session.Compat[len(session.Compat)-1] != formats.Protected {
+	if !p.done || session.Path != "" || session.Compat[0] != formats.Protected {
 		t.Fatalf("%v %+v", p.done, session)
 	}
 	if !strings.Contains(deckText(t, s, session.ID), "A plain deck") {
