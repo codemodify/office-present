@@ -6,7 +6,7 @@
 // the thumbnails, the slide canvas and the notes, the status bar, the
 // compatibility bar for files in a foreign format; slide shows full
 // screen, with a presenter view (one window: desktop-ui does not list the
-// screens yet, goframework R145). It launches into a blank deck (Q6), or
+// screens yet, goframework R146). It launches into a blank deck (Q6), or
 // opens the files given.
 //
 //	office-present-gui [--open file]            the daemon on this machine

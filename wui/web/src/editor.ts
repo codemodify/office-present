@@ -7,7 +7,7 @@
 
 import type { Block, Pos, Run, Selection } from "./deckapi.ts";
 
-const breakChar = " ";
+const breakChar = "\u2028";
 
 // chars is a string's code points (positions count code points).
 function chars(text: string): string[] {

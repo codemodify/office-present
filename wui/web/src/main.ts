@@ -42,6 +42,12 @@ let launched = false;
 let made = "";
 let queue: Promise<void> = Promise.resolve();
 let moved = false; // the person put the place anew since the last command
+let touched = 0; // counts the person's moves: an answer to an older command leaves a newer place alone
+
+function touch(): void {
+	moved = true;
+	touched++;
+}
 let tab = "home";
 let backstagePage = "home";
 const dismissedCompat = new Set<string>();
@@ -137,8 +143,18 @@ function session(): Session | undefined {
 }
 
 function running(): Show | undefined {
-	return state?.shows?.find((s) => s.session === current);
+	const told = state?.shows?.find((s) => s.session === current);
+	if (told) {
+		starting = false;
+		latest = undefined;
+		return told;
+	}
+	// a show this page started or stepped, before the state tells it
+	return starting && latest?.session === current ? latest : undefined;
 }
+
+let starting = false; // a show started here, its state not yet come
+let latest: Show | undefined; // the show as Present answered last
 
 async function showState(next: State): Promise<void> {
 	state = next;
@@ -169,7 +185,7 @@ async function showState(next: State): Promise<void> {
 	renderRibbon();
 	renderFooter();
 	const s = session();
-	if (s && (!view || view.session !== s.id || s.rev > rev)) {
+	if (s && inflight === 0 && (!view || view.session !== s.id || s.rev > rev)) {
 		if (view && view.session === s.id && s.rev > rev) staleAll = true; // another UI's change
 		await refreshView();
 	}
@@ -293,7 +309,7 @@ function goTo(i: number): void {
 	slide = i;
 	selected = [];
 	editing = null;
-	moved = true;
+	touch();
 	void refreshView();
 }
 
@@ -308,19 +324,15 @@ function fitStage(): number {
 	return scale;
 }
 
+// renderStage draws the slide's shapes and the text being edited at once
+// (keys typed meanwhile reach the right element), the slide's picture as
+// soon as the daemon has drawn it.
 async function renderStage(): Promise<void> {
 	if (!view) return;
 	const scale = fitStage();
 	const width = Math.min(Math.round(view.width * scale * (window.devicePixelRatio || 1)), 2560);
-	let url = "";
-	try {
-		url = await picture(slide, width);
-	} catch (error) {
-		failed(error);
-	}
-	const img = document.createElement("img");
+	const img = stage.querySelector<HTMLImageElement>("img.slide") ?? document.createElement("img");
 	img.className = "slide";
-	img.src = url;
 	img.alt = view.slides?.[slide]?.title ?? "";
 	img.draggable = false;
 	const nodes: HTMLElement[] = [img];
@@ -330,8 +342,13 @@ async function renderStage(): Promise<void> {
 		if (shape) nodes.push(editorElement(shape, scale));
 	}
 	stage.replaceChildren(...nodes);
-	if (editing) {
-		editing.element.focus();
+	if (editing) editing.element.focus();
+	const shown = view;
+	try {
+		const url = await picture(slide, width);
+		if (view === shown) img.src = url;
+	} catch (error) {
+		failed(error);
 	}
 }
 
@@ -372,7 +389,7 @@ function pressShape(event: MouseEvent, i: number, element: HTMLElement, scale: n
 	if (!selected.includes(i) || editing) {
 		selected = event.shiftKey ? [...selected, i] : [i];
 		editing = null;
-		moved = true;
+		touch();
 		void renderStage();
 		renderRibbon();
 	}
@@ -406,18 +423,17 @@ function beginEditing(i: number): void {
 		return;
 	}
 	selected = [i];
-	moved = true;
+	touch();
 	editing = { shape: i, element: document.createElement("div") };
-	void renderStage().then(() => {
-		if (editing && view) placeSelection(editing.element, endOf(shape.text.c ?? "", view.shapes?.[i]?.text.blocks));
-	});
+	void renderStage(); // its text's element is there at once
+	placeSelection(editing.element, endOf(shape.text.c ?? "", shape.text.blocks));
 	renderRibbon();
 }
 
 function stopEditing(): void {
 	if (!editing) return;
 	editing = null;
-	moved = true;
+	touch();
 	void renderStage();
 	renderRibbon();
 }
@@ -432,8 +448,12 @@ function editorElement(shape: Shape, scale: number): HTMLElement {
 	element.setAttribute("aria-label", shape.name);
 	position(element, shape, scale);
 	element.style.fontSize = `${Math.max(18 * scale, 10)}px`;
+	const at = element.isConnected ? selectionOf(element) : null;
 	render(element, shape.text.c ?? "", shape.text.blocks);
-	wireText(element, () => ({ slide, shapes: [editing?.shape ?? 0], text: true, selection: selectionOf(element) ?? endOf(shape.text.c ?? "", shape.text.blocks) }));
+	if (at) placeSelection(element, at);
+	const i = editing!.shape;
+	wireText(element, () => ({ slide, shapes: [i], text: true, selection: selectionOf(element) ?? endOf(shape.text.c ?? "", shape.text.blocks) }),
+		() => editing?.element === element);
 	return element;
 }
 
@@ -459,17 +479,21 @@ function wireNotes(): void {
 		notesText.classList.remove("empty");
 		editing = null;
 		selected = [];
-		moved = true;
+		touch();
 	});
-	wireText(notesText, () => ({ slide, notes: true, selection: selectionOf(notesText) ?? endOf(view?.notes.c ?? "", view?.notes.blocks) }));
+	wireText(notesText, () => ({ slide, notes: true, selection: selectionOf(notesText) ?? endOf(view?.notes.c ?? "", view?.notes.blocks) }), () => true);
 }
 
 // wireText sends what is typed in an element as commands at its place.
-function wireText(element: HTMLElement, place: () => Place): void {
+function wireText(element: HTMLElement, place: () => Place, live: () => boolean): void {
 	if (element.dataset.wired) return;
 	element.dataset.wired = "1";
 	let composing: Place | null = null;
 	element.addEventListener("beforeinput", (event) => {
+		if (!live()) {
+			event.preventDefault(); // an editor left behind: its text is gone
+			return;
+		}
 		const input = event as InputEvent;
 		const text = input.data ?? input.dataTransfer?.getData("text/plain") ?? "";
 		const send = (command: string, extra: Partial<EditInput> = {}) => {
@@ -545,7 +569,7 @@ function wireText(element: HTMLElement, place: () => Place): void {
 		}
 	});
 	element.addEventListener("mouseup", () => {
-		moved = true;
+		touch();
 	});
 }
 
@@ -567,30 +591,39 @@ function currentPlace(): Place {
 // is now.
 function edit(command: string, extra: Partial<EditInput> = {}, at?: Place | null): void {
 	const place = at ?? currentPlace();
-	queue = queue.then(() => send(command, extra, place, true)).catch(failed);
+	inflight++;
+	queue = queue.then(() => send(command, extra, place, true)).catch(failed).finally(() => {
+		inflight--;
+	});
 }
+
+let inflight = 0; // edits sent and not yet drawn
 
 async function send(command: string, extra: Partial<EditInput>, place: Place, retry: boolean): Promise<void> {
 	if (!api || !current) return;
 	const input: EditInput = { session: current, rev, place, reselect: moved, command, ...extra };
 	moved = false;
+	const mark = touched;
 	try {
 		const result = await api.Edit(input);
 		rev = result.rev;
 		const before = view?.slides?.map((s) => s.id).join(",");
-		slide = result.place.slide;
-		selected = result.place.shapes ?? [];
 		const wasNotes = !!place.notes;
-		if (result.place.text && selected.length === 1) {
-			if (!editing || editing.shape !== selected[0]) editing = { shape: selected[0], element: document.createElement("div") };
-		} else {
-			editing = null;
+		if (touched === mark) {
+			// the daemon's place is the page's: no move came since
+			slide = result.place.slide;
+			selected = result.place.shapes ?? [];
+			if (result.place.text && selected.length === 1) {
+				if (!editing || editing.shape !== selected[0]) editing = { shape: selected[0], element: document.createElement("div") };
+			} else {
+				editing = null;
+			}
 		}
 		view = await api.View({ session: current, slide });
 		if (view.slides?.map((s) => s.id).join(",") !== before) staleAll = true;
 		await renderStage();
-		if (editing) placeSelection(editing.element, result.place.selection);
-		if (wasNotes || result.place.notes) {
+		if (editing && touched === mark) placeSelection(editing.element, result.place.selection);
+		if (touched === mark && (wasNotes || result.place.notes)) {
 			notesText.focus();
 			render(notesText, view.notes.c ?? "", view.notes.blocks);
 			placeSelection(notesText, result.place.selection);
@@ -677,6 +710,11 @@ document.addEventListener("keydown", (event) => {
 		return;
 	}
 	const inText = !!editing || document.activeElement === notesText;
+	if (name === "escape" && editing) {
+		event.preventDefault();
+		stopEditing();
+		return;
+	}
 	const run = keys[name];
 	if (run) {
 		event.preventDefault();
@@ -718,7 +756,7 @@ document.addEventListener("keydown", (event) => {
 			if (n === 0) return;
 			const at = selected[0] ?? -1;
 			selected = [((name === "tab" ? at + 1 : at - 1) + n) % n];
-			moved = true;
+			touch();
 			void renderStage();
 			renderRibbon();
 			return;
@@ -733,7 +771,7 @@ document.addEventListener("keydown", (event) => {
 		case "escape":
 			if (selected.length > 0) {
 				selected = [];
-				moved = true;
+				touch();
 				void renderStage();
 				renderRibbon();
 			}
@@ -1434,8 +1472,14 @@ async function folder(content: HTMLElement, path: string): Promise<void> {
 function present(from: number): void {
 	if (!api || !current) return;
 	editing = null;
+	starting = true;
+	latest = undefined;
 	enterShow();
-	api.Present({ session: current, action: ShowStart, slide: from }).then(() => renderShow()).catch((error) => {
+	api.Present({ session: current, action: ShowStart, slide: from }).then((show) => {
+		latest = show;
+		renderShow();
+	}).catch((error) => {
+		starting = false;
 		leaveShow();
 		failed(error);
 	});
@@ -1448,9 +1492,15 @@ function enterShow(): void {
 	renderShow();
 }
 
-function leaveShow(): void {
+// hideShow hides the show's screen and leaves full screen: the page
+// behind it takes the pointer again.
+function hideShow(): void {
 	$("show").hidden = true;
 	if (document.fullscreenElement) document.exitFullscreen().catch(() => undefined);
+}
+
+function leaveShow(): void {
+	hideShow();
 	if (mode === "edit") {
 		renderBars();
 		void refreshView();
@@ -1538,6 +1588,7 @@ function renderShow(): void {
 	if (mode === "show") screen.hidden = false;
 	if (screen.hidden) return;
 	if (!show) {
+		if (starting) return; // the show's state is on its way
 		if (mode === "edit") leaveShow();
 		else screen.replaceChildren(text("end", "The slide show is not running."));
 		showKey = "";
@@ -1683,10 +1734,13 @@ setInterval(() => {
 window.addEventListener("hashchange", () => {
 	route();
 	if (mode === "edit") {
-		$("show").hidden = true;
+		hideShow();
 		$("presenter").hidden = true;
 		void refreshView();
-	} else renderShow();
+	} else {
+		if (mode === "presenter") hideShow();
+		renderShow();
+	}
 });
 
 wireNotes();

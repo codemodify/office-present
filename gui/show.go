@@ -25,7 +25,7 @@ import (
 // showWindow is a deck's slide show: a window full screen showing the
 // slide the daemon's show is at (office-ux.md 5.4), or the presenter
 // view (the slide, the next one, the notes, the clock and the timer).
-// desktop-ui does not list the screens yet (goframework R145), so the
+// desktop-ui does not list the screens yet (goframework R146), so the
 // show and the presenter view share one window and the presenter view is
 // a switch (Alt+F5, V); a second window or a terminal joins the same
 // show through the daemon.

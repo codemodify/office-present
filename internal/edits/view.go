@@ -17,7 +17,7 @@ import (
 // position each, as in the deck.
 const (
 	ObjectChar = '￼'
-	BreakChar  = ' '
+	BreakChar  = '\u2028'
 )
 
 // View is a deck's slides and a slide's shapes and text, for the web UI:
