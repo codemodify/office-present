@@ -36,7 +36,7 @@ Fluent (Q15), a converter in the daemon (Q16), Morph later and not shown
 |---|---|
 | `deckapi` | the API (app-spec): `Presentations`, its types, the stub with its method table and drift test (`go generate ./deckapi`, which writes `wui/web/src/deckapi.ts` too, with `-constants`) |
 | `internal/formats` | every format read into an .xdeck and written back (xdeck, pptx, odp; .ppt and .key read only, opened as imported; an encrypted .ppt or .odp with its password, deckapi's ErrNeedsPassword / ErrWrongPassword otherwise); PDF (deckpdf: slides, handouts, notes pages), PNG and SVG of a slide or of every slide; the compatibility words; `Lost` (what a format can't hold, from the converter's own report of a trial export); `Tidy` (empty notes left out of what is written and compared: a workaround, see below); atomic writes |
-| `internal/edits` | the editing commands applied through slideedit and its text core (docedit), the same code in the daemon and the Go renderers; `Put` and `PlaceOf` (the place: slide, shapes, text selection); `Hash`; `View` (the page's shapes and text blocks) |
+| `internal/edits` | the editing commands applied through slideedit and its text core (docedit), the same code in the daemon and the Go renderers; `Put` and `PlaceOf` (the place: slide, shapes, text selection); `Hash`; `View` (the page's shapes and text blocks, a table's cells, a chart's data); `clip.go` (shapes and slides copied: the app's clip, PNG and SVG of shapes), `tables.go`, `charts.go` (a chart's workbook part, its picture, its data read and set) |
 | `internal/service` | the sessions behind the API: edits at a revision, undo/redo, save, save as, export, close, recovery copies, files watched (vfs-watch), convert, the slide shows (present.Show, a timer for timed slides) |
 | `internal/mirror` | a Go renderer's copy of a session: commands applied at once and sent in order (`Do`), changes the renderer's editor made itself sent after them (`Made`: a drag's geometry, a slide's text); a snapshot when the daemon's hash differs, after undo/redo, on another UI's change, the slide shown kept |
 | `internal/appui` | the command set and the ribbon both Go UIs draw (Hooks give each UI's own actions) |
@@ -73,9 +73,15 @@ builds, the next, the notes as text, the times as of the state, black or
 white, ended), so every UI follows it: the GUI's show window and its
 presenter view, the TUI's full-screen show and `--presenter` terminal,
 the WUI's full-screen show, presenter page and audience window. A timed
-slide (`advance`) moves on by the daemon's timer. desktop-ui lists no
-screens yet (R146): the GUI's presenter view is a switch in the show's
-window (V, Alt+F5), not a second screen.
+slide (`advance`) moves on by the daemon's timer. The GUI puts the show
+on the screens (R146, gui/show.go): with two screens or more the slides
+full screen on the one chosen in Slide Show > Set Up Slide Show
+(`Settings.ShowScreen`, else one other than the primary) and the
+presenter view, a window of its own, full screen on the primary; V or
+Alt+F5 swaps them; screens overlapping one before them (a mirrored
+projector) count once; `platform.WatchScreens` brings the slides back to
+the screen left when the projector goes and splits them again when it
+comes; with one screen the presenter view is a switch in the one window.
 
 ## How to build, test and run (checked 2026-11-12)
 ```
@@ -142,10 +148,9 @@ vfs-statefile, vfs-watch, cliflags, desktop-ui (+ widgets, print,
 platform-all, themes-fluent through ui/look), terminal-ui (+ widgets;
 pictures by kitty, sixel, iTerm2 or half blocks, ScaledText),
 system-open (WUI open), app-client-typescript.
-Ledger: **R144** (cliflags operands; `--open` meanwhile), **R146**
-(desktop-ui: the screens listed, a window full screen on a chosen one;
-the presenter view a switch meanwhile), **R147** (stock icons play,
-image, shapes, text-box, slide; words meanwhile).
+Ledger: **R144** (cliflags operands; `--open` meanwhile). R146 (the
+screens) and R147 (stock icons) adopted 2026-11-13 (Closed for
+office-present); R146 (sway) waits on the owner.
 
 ## The 2026-11-13 round (overnight): .ppt, .key, passwords, the slideedit fixes
 - **.ppt and .key open read only** (office-shared's legacy/ppt and
@@ -264,20 +269,106 @@ with words). docedit's typing join (item 4 before) was fixed there
   with its own launch link and a QR code.
 - **One GUI window a deck** (as built) or tabs in one window.
 
+## The 2026-11-13 round (2): screens, stock icons, the clipboard, tables, charts, the sorter
+- **R147** (384499b): the ribbon's slide commands on desktop-ui's stock
+  icons (New slide and Layouts `slide`, Picture `image`, Shapes `shapes`,
+  Layout `layout`, From Beginning `play`, Table `table-insert`, Chart
+  `chart-column`; Text box keeps slideedit's `text-box`); Present on the
+  quick access bar, the GUI's own Present button gone.
+- **R146** (8fc43d3): the show on the screens (above, Presenting); Slide
+  Show > Set Up Slide Show (Automatic or a screen by name, a remembered
+  one not plugged in shown as such, the presenter view on another screen;
+  `deckapi.Settings.ShowScreen`). Tests: TestShowPlaces, TestShowOnScreens
+  (platform.SimulateScreens: two screens, V swapping, the projector
+  unplugged and plugged again through ScreensChanged, the dialog's choice
+  remembered), TestLiveScreens (desk VM only, `OFFICE_PRESENT_LIVE_SCREENS`;
+  the scratchpad's present-r146/desk.sh and vm/round.sh, under desk's
+  lock): Xvfb 3840x1080 cut into two RandR monitors under openbox: the
+  slides full screen on B, the presenter view on A, B taken away
+  (delmonitor and a mode change) bringing the slides full screen to A, put
+  back splitting them again, the whole desktop pictured at each step;
+  headless sway with two outputs: placed on HEADLESS-2 and HEADLESS-1,
+  unplugged back to HEADLESS-1, a new output splitting again, but sway
+  refuses full screen (the ledger's R146 (sway), the owner's question), so
+  the windows stay plain there (sway tiles them).
+- **Copy, cut and paste**: shapes (fb72abd) as the app's clip
+  (`edits.ClipMIME`: each box's or group's Djot, a placeholder's text as
+  a box where it was, the pictures by name), pasted as one step with new
+  ids, a step down and right on their own slide, their pictures along
+  into another deck; PNG (192 dpi) and SVG of them, cut to them on a
+  transparent ground, for other programs; a picture another program
+  copied pastes as a picture. Slides (the sorter's Ctrl+C, X, V:
+  `CopySlides`, `CommandPasteSlides`, in the sorter's commit): ids
+  renumbered with their animations' references, pictures and chart
+  workbooks along. GUI: platform.ClipboardSetItems (the clip, image/png,
+  image/svg+xml); TUI: the view's own clipboard; WUI: `CopyShapes` (the
+  daemon, slides too) and the system clipboard as HTML carrying the clip
+  (a data attribute) plus image/png, the page's own copy otherwise.
+- **Tables** (2948b42): Insert > Table (2 x 2 to 5 x 5) a box with a pipe
+  table growing with its rows (fit=grow), the caret in its first cell, a
+  grey grid added to the deck's styles with its first table; cells edited
+  in place in the GUI and TUI (office-shared f37b0b2, cd33d5f): Tab,
+  Shift+Tab, Tab past the last adds a row, Table Layout's row and column
+  commands; the page edits them in a dialog (`CommandTableCells`).
+- **Charts** (2948b42): Insert > Chart (column, bar, line, pie) a box
+  embedding a workbook part (`parts/chart-<digest>.xsheet`: one sheet,
+  categories down, a series a column, the chart) with PowerPoint's sample
+  data, drawn live everywhere through formats.SlideOptions' Embed, its
+  picture the fallback; Edit Data (GUI dialog, page dialog) writes another
+  part and points the embed at it (undo goes back; parts are never
+  changed). Parts are written outside the history, in the daemon and the
+  mirrors alike; a part nothing points at stays in the bundle (pruning at
+  save: next steps). .pptx and .odp exports write them (pptx reports no
+  loss).
+- **The slide sorter** (View > Slide Sorter, in every UI): the slides in a
+  grid (GUI pictures, TUI cards with number, title, section and layout,
+  the page's thumbnails filling it); a click shows a slide, a drag (GUI,
+  page) puts it elsewhere, the arrows show one, Ctrl+arrows move it,
+  Delete, Ctrl+D, the clipboard, Enter or a double click opens it.
+- office-shared, additive (each its own commit, with a test): f37b0b2
+  (slideedit names a table's cells so a click puts the caret there),
+  17872d0 (the editor's styles follow a stylesheet a rule made: a blank
+  deck's first table was drawn without its grid), cd33d5f (slideedit/tui
+  draws a table's cells side by side, typing in them).
+- The mirror's snapshot now takes the new bundle's chart embeds too
+  (`e.Options.Embed`), not only its pictures.
+- Browser round (desk VM, headless Chromium; the scratchpad's
+  wuib/present2-round.sh, drive/present2.sh and present2.mjs): shapes
+  copied, the system clipboard holding the HTML and a PNG, pasted offset,
+  cut; a table inserted, its cells set in the dialog and read back; a
+  chart inserted, a value that is no number said, the type, title, a value
+  and a fourth series set, undone; the sorter: click, arrows, Ctrl+Left, a
+  slide copied and pasted through the clipboard, Delete, Enter: 41/41
+  checks, no console error, no CSP violation (after two fixes it found:
+  a new table entered DOM editing in the page; the dialog checks' cell
+  indexes). Shots: the scratchpad's wuib/shots/office-present/present2-*,
+  present-shots3/ (GUI, TUI, slides), present-r146/pics/ (the VM's
+  desktops).
+- Sizes (unstripped, -trimpath, linux/amd64): office-presentd 36.8 MB,
+  office-present-wui 13.3 MB; the charts bring the sheet model and the
+  calculator into the daemon and the Go UIs. footprint.py --check passes
+  (it measures the framework's programs).
+- Watched: internal/mirror's -race run failed once in a 10 s run during
+  this round and passed 13 times after (not reproduced; no output kept).
+
 ## Next steps, in order
 1. office-shared: empty notes after an undo (then drop Tidy, the
    owner's question); a hook on docedit's operations would let the renderers
    send operations in place of commands (principle 3's shape).
-2. R146 adopted: the presenter view on the laptop's screen, the slides
-   on the projector (Slide Show > Set up chooses), as 5.4 asks.
-3. Not built yet in the UIs (so not shown): copy and paste of shapes and
-   slides, thumbnails dragged to reorder, the slide sorter and outline
-   views as editing, Format panel, smart-guide equal spacing, tables and
-   charts on slides (Insert > Table, Chart), video and audio, comments,
-   Find and Replace, the slide master view, rehearse timings, the pen and
-   laser in the show, the TUI's View > Preview (the slide's picture in
-   the editor), the WUI's real command search (a prompt now), the GUI's
-   Recent files.
+2. R146 on sway: full screen is refused there (ledger R146 (sway), the
+   owner's question); once desktop-ui grants it, the desk sway round
+   (present-r146/vm/round.sh) should show both windows full screen.
+3. Not built yet in the UIs (so not shown): the outline view as
+   editing, Format panel, smart-guide equal spacing, a table's cell
+   styles and merges, chart styles and more types in the menu (the part
+   holds any of chart.Types), a chart's data in the TUI, video and audio,
+   comments, Find and Replace, the slide master view, rehearse timings,
+   the pen and laser in the show, the TUI's View > Preview (the slide's
+   picture in the editor), the WUI's real command search (a prompt now),
+   the GUI's Recent files; thumbnails dragged in the GUI's Normal view
+   (office-shared's slideedit canvas; the sorter and the page's rail drag);
+   unreferenced chart parts pruned at save; the WUI's screen choice
+   (browsers' Window Management API, Chromium only).
 4. File watching merges outside edits only for an unchanged session; a
    changed one gets a notice. Sync-conflict copies are not detected.
 5. Measure start time and memory; a UX review from VM screenshots; GUI
