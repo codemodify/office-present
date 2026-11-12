@@ -1,0 +1,35 @@
+@page { size: 33.867cm 19.05cm; }
+:root { --dark1: #1e2b1f; --light1: #f4f8f1; --accent1: #3c8d40; --accent2: #c9a227; --font-major: "Liberation Sans"; --font-minor: "Liberation Sans"; }
+body { font-family: var(--font-minor); font-size: 24pt; color: #1e2b1f; }
+@layout title {
+  background-color: #3c8d40;
+  color: #ffffff;
+  title { x: 2.54cm; y: 5.4cm; w: 28.787cm; h: 4.6cm; font-family: var(--font-major); font-size: 48pt; font-weight: bold; text-align: center; vertical-align: bottom; }
+  body { x: 4.233cm; y: 10.6cm; w: 25.4cm; h: 2.86cm; font-size: 22pt; text-align: center; }
+}
+@layout title-content {
+  background-color: #f4f8f1;
+  color: #1e2b1f;
+  title { x: 2.328cm; y: 1.014cm; w: 29.21cm; h: 3.2cm; font-family: var(--font-major); font-size: 36pt; font-weight: bold; color: #3c8d40; vertical-align: bottom; }
+  body { x: 2.328cm; y: 4.8cm; w: 29.21cm; h: 12.6cm; }
+}
+@layout two-content {
+  based-on: title-content;
+  left { x: 2.328cm; y: 4.8cm; w: 14.393cm; h: 12.6cm; }
+  right { x: 17.145cm; y: 4.8cm; w: 14.393cm; h: 12.6cm; }
+}
+@layout section-header {
+  background-color: #e2eedb;
+  color: #1e2b1f;
+  title { x: 2.54cm; y: 6cm; w: 28.787cm; h: 4cm; font-family: var(--font-major); font-size: 44pt; font-weight: bold; vertical-align: bottom; }
+  body { x: 2.54cm; y: 10.4cm; w: 28.787cm; h: 2.4cm; font-size: 20pt; }
+}
+@layout title-only {
+  background-color: #f4f8f1;
+  color: #1e2b1f;
+  title { x: 2.328cm; y: 1.014cm; w: 29.21cm; h: 3.2cm; font-family: var(--font-major); font-size: 36pt; font-weight: bold; color: #3c8d40; vertical-align: bottom; }
+}
+@layout blank {
+  background-color: #f4f8f1;
+  color: #1e2b1f;
+}

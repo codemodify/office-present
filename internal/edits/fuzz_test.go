@@ -1,0 +1,99 @@
+package edits
+
+import (
+	"testing"
+
+	"github.com/codemodify/office-present/deckapi"
+	"github.com/codemodify/office-present/internal/templates"
+)
+
+// FuzzReplay applies random commands at random places to a mirror and
+// the daemon's editor as the service does: both must stay alike, and
+// neither may panic.
+func FuzzReplay(f *testing.F) {
+	f.Add([]byte{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20})
+	f.Add([]byte{3, 0, 4, 1, 9, 2, 12, 6, 5, 6, 6, 7, 10, 0, 11, 3})
+	f.Add([]byte{14, 2, 15, 1, 0, 0, 0, 16, 4, 17, 1, 18, 2})
+	f.Fuzz(func(t *testing.T, script []byte) {
+		if len(script) > 200 {
+			script = script[:200]
+		}
+		d, err := templates.New("plain")
+		if err != nil {
+			t.Fatal(err)
+		}
+		p := newPair(t, d)
+		m := p.mirror
+		layouts := []string{"title", "title-content", "two-content", "section-header", "title-only", "blank"}
+		words := []string{"a", "Q3 ", "€", "\t", "word"}
+		for i := 0; i < len(script); i++ {
+			arg := 0
+			if i+1 < len(script) {
+				arg = int(script[i+1])
+			}
+			var in deckapi.EditInput
+			reselect := false
+			switch script[i] % 22 {
+			case 0:
+				m.Go(arg % m.Count())
+				reselect = true
+			case 1:
+				if n := len(m.Result.Shapes); n > 0 {
+					m.Select(arg % n)
+					reselect = true
+				}
+			case 2:
+				if sel := m.Selected(); len(sel) == 1 {
+					m.EditText(sel[0], 0, 0, false)
+					reselect = true
+				}
+			case 3:
+				in = deckapi.EditInput{Command: deckapi.CommandType, Text: words[arg%len(words)]}
+			case 4:
+				in = deckapi.EditInput{Command: deckapi.CommandBackspace}
+			case 5:
+				in = deckapi.EditInput{Command: deckapi.CommandEnter}
+			case 6:
+				in = deckapi.EditInput{Command: deckapi.CommandNewSlide, Text: layouts[arg%len(layouts)]}
+			case 7:
+				in = deckapi.EditInput{Command: "home.duplicate"}
+			case 8:
+				in = deckapi.EditInput{Command: "home.deleteslide"}
+			case 9:
+				in = deckapi.EditInput{Command: deckapi.CommandMoveSlide, By: arg%3 - 1}
+			case 10:
+				in = deckapi.EditInput{Command: deckapi.CommandNudge, X: float64(arg%13 - 6), Y: 6}
+			case 11:
+				in = deckapi.EditInput{Command: "insert.textbox"}
+			case 12:
+				in = deckapi.EditInput{Command: deckapi.CommandShape, Text: Shapes[arg%len(Shapes)]}
+			case 13:
+				in = deckapi.EditInput{Command: deckapi.CommandLayout, Text: layouts[arg%len(layouts)]}
+			case 14:
+				in = deckapi.EditInput{Command: deckapi.CommandAnimate, Text: Effects[arg%len(Effects)]}
+			case 15:
+				in = deckapi.EditInput{Command: Text[arg%len(Text)]}
+			case 16:
+				m.EditNotes()
+				reselect = true
+			case 17:
+				in = deckapi.EditInput{Command: deckapi.CommandDelete}
+			case 18:
+				in = deckapi.EditInput{Command: deckapi.CommandTheme, Text: templates.List[arg%len(templates.List)].ID}
+			case 19:
+				m.StopEditing()
+				reselect = true
+			case 20:
+				in = deckapi.EditInput{Command: "arrange.front"}
+			case 21:
+				in = deckapi.EditInput{Command: deckapi.CommandTransition, Text: Transitions[arg%len(Transitions)]}
+			}
+			if in.Command == "" {
+				continue
+			}
+			in.Reselect = reselect
+			_ = p.do(in) // the mirror may refuse (nothing selected); the daemon then never sees it
+			i++
+		}
+	})
+}

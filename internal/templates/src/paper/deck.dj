@@ -1,0 +1,41 @@
+{#s1 layout=title}
+:::: slide
+# Presentation title
+
+Subtitle, presenter and date
+
+::: notes
+Say who you are and what the audience takes away.
+:::
+::::
+
+{#s2 layout=title-content}
+:::: slide
+## Agenda
+
+- Where we stand
+- What changes
+- Next steps and questions
+::::
+
+{#s3 layout=two-content}
+:::: slide
+## Before and after
+
+::: left
+- What we had
+- What it cost
+:::
+
+::: right
+- What we built
+- What it saves
+:::
+::::
+
+{#s4 layout=section-header}
+:::: slide
+## Questions
+
+Thank you
+::::
