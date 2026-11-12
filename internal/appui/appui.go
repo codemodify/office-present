@@ -64,6 +64,8 @@ var own = []commands.Command{
 	{ID: "slideshow.frombeginning", Label: "From Beginning", Icon: "play", Keys: []string{"f5"}, Keywords: []string{"present", "show", "start"}},
 	{ID: "slideshow.fromcurrent", Label: "From Current Slide", Keys: []string{"shift+f5"}, Keywords: []string{"present", "show"}},
 	{ID: "slideshow.presenter", Label: "Presenter View", Toggle: true, Keywords: []string{"notes", "timer", "next slide"}},
+	{ID: "slideshow.setup", Label: "Set Up Slide Show", Keywords: []string{"monitor", "screen", "projector", "display", "presenter"},
+		Tip: "The screen the slides show on, and the presenter view on another"},
 	{ID: "view.notes", Label: "Notes", Toggle: true, Keywords: []string{"speaker", "notes pane"}},
 	{ID: "view.preview", Label: "Preview", Toggle: true, Keywords: []string{"picture", "image", "kitty", "sixel"}},
 	{ID: "view.menubar", Label: "Menu bar", Toggle: true, Layer: commands.Advanced, Keywords: []string{"classic", "menus"}},
@@ -356,7 +358,7 @@ func (thisRef *App) tabs() []*ribbon.Tab {
 	))
 	tabs = append(tabs, tab(&ribbon.Tab{ID: "slideshow", Label: "Slide Show", KeyTip: "S"},
 		group("start", "Start Slide Show", B(large(btn("slideshow.frombeginning", "B"))), B(btn("slideshow.fromcurrent", "C"))),
-		group("setup", "Set Up", B(tog("slideshow.presenter", "V")), B(tog("slideshow.hide", "H"))),
+		group("setup", "Set Up", B(btn("slideshow.setup", "S")), B(tog("slideshow.presenter", "V")), B(tog("slideshow.hide", "H"))),
 	))
 	tabs = append(tabs, tab(&ribbon.Tab{ID: "view", Label: "View", KeyTip: "W"},
 		group("show", "Show", B(tog("view.notes", "N")), B(tog("view.preview", "P"))),

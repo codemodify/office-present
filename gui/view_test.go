@@ -32,13 +32,20 @@ func TestMain(m *testing.M) {
 // this process, as a renderer connected to it.
 func start(t *testing.T, files ...string) (*ui.Application, *guiApp, *service.Service) {
 	t.Helper()
+	return startOn(t, true, files...)
+}
+
+// startOn is start, offscreen (headless) or on the window system (the
+// VM rounds' live tests).
+func startOn(t *testing.T, headless bool, files ...string) (*ui.Application, *guiApp, *service.Service) {
+	t.Helper()
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	application := ui.New(ui.Options{Headless: true, Scale: 1, DisableLookWatch: true, Theme: style.ThemeOverride{Pack: "fluent"}})
-	first, err := application.NewWindow(windowOptions(true))
+	application := ui.New(ui.Options{Headless: headless, Scale: 1, DisableLookWatch: true, Theme: style.ThemeOverride{Pack: "fluent"}})
+	first, err := application.NewWindow(windowOptions(headless))
 	if err != nil {
 		t.Fatal(err)
 	}
-	app := newGUIApp(application, first, files, true)
+	app := newGUIApp(application, first, files, headless)
 	app.quit = func() {}
 	s := service.New(service.Options{Home: t.TempDir(), Publish: func(state deckapi.State) {
 		application.Post(func() { app.show(state) })
@@ -425,3 +432,175 @@ func TestPasswordAtLaunch(t *testing.T) {
 		t.Fatalf("%+v", app.order[0].mirror.Session)
 	}
 }
+
+// TestShowPlaces: the slides on the screen chosen, else on one other than
+// the primary; the presenter view on the primary, or the other screen;
+// swapped exchanges them; one screen or none names no second.
+func TestShowPlaces(t *testing.T) {
+	laptop := platform.Screen{Name: "eDP-1", Rect: platform.FrameRect{W: 1920, H: 1080}, Scale: 1, Primary: true}
+	beamer := platform.Screen{Name: "HDMI-1", Rect: platform.FrameRect{X: 1920, W: 1280, H: 720}, Scale: 1}
+	third := platform.Screen{Name: "DP-2", Rect: platform.FrameRect{X: 3200, W: 1920, H: 1080}, Scale: 1}
+	two := []platform.Screen{laptop, beamer}
+	for _, c := range []struct {
+		name            string
+		screens         []platform.Screen
+		chosen          string
+		presenter, swap bool
+		slides, view    string
+	}{
+		{"none", nil, "", true, false, "", ""},
+		{"one", []platform.Screen{laptop}, "", true, false, "eDP-1", ""},
+		{"two, automatic", two, "", true, false, "HDMI-1", "eDP-1"},
+		{"two, no presenter view", two, "", false, false, "HDMI-1", ""},
+		{"two, the laptop chosen", two, "eDP-1", true, false, "eDP-1", "HDMI-1"},
+		{"two, swapped", two, "", true, true, "eDP-1", "HDMI-1"},
+		{"chosen, unplugged", two, "DP-9", true, false, "HDMI-1", "eDP-1"},
+		{"three, the third chosen", []platform.Screen{laptop, beamer, third}, "DP-2", true, false, "DP-2", "eDP-1"},
+		{"mirrored", []platform.Screen{laptop, {Name: "HDMI-1", Rect: platform.FrameRect{W: 1920, H: 1080}, Scale: 1}}, "", true, false, "eDP-1", ""},
+		{"an X screen over its monitors", []platform.Screen{laptop, {Name: "screen", Rect: platform.FrameRect{W: 3840, H: 1080}, Scale: 1},
+			{Name: "B", Rect: platform.FrameRect{X: 1920, W: 1920, H: 1080}, Scale: 1}}, "", true, false, "B", "eDP-1"},
+	} {
+		slides, view, hasSlides, hasView := showPlaces(c.screens, c.chosen, c.presenter, c.swap)
+		got := [2]string{}
+		if hasSlides {
+			got[0] = slides.Name
+		}
+		if hasView {
+			got[1] = view.Name
+		}
+		if got != [2]string{c.slides, c.view} {
+			t.Errorf("%s: slides on %q, presenter view on %q; want %q, %q", c.name, got[0], got[1], c.slides, c.view)
+		}
+	}
+}
+
+// fullscreenOn are the screens a window was put full screen on.
+func fullscreenOn(w *ui.Window) []string {
+	if o, ok := w.Surface().(*platform.Offscreen); ok {
+		return o.FrameCalls().FullscreenOn
+	}
+	return nil
+}
+
+func last(list []string) string {
+	if len(list) == 0 {
+		return ""
+	}
+	return list[len(list)-1]
+}
+
+// TestShowOnScreens (R146): with two screens F5 puts the slides full
+// screen on the second and the presenter view on the primary, each a
+// window; V swaps them; the second screen unplugged brings the slides
+// back to the primary in one window (the presenter view a switch again),
+// plugged in again splits them; Set Up Slide Show chooses the screen,
+// remembered in the daemon's settings.
+func TestShowOnScreens(t *testing.T) {
+	laptop := platform.Screen{Name: "eDP-1", Rect: platform.FrameRect{W: 1920, H: 1080}, Scale: 1, Primary: true}
+	beamer := platform.Screen{Name: "HDMI-1", Rect: platform.FrameRect{X: 1920, W: 1280, H: 720}, Scale: 1}
+	restore := platform.SimulateScreens([]platform.Screen{beamer, laptop})
+	t.Cleanup(restore)
+	application, app, s := start(t)
+	w := app.order[0]
+	reg := w.ui.Registry
+	if !app.state.Settings.Presenter {
+		if err := reg.Run("slideshow.presenter", commands.ViaButton); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := reg.Run("newslide.title-content", commands.ViaButton); err != nil {
+		t.Fatal(err)
+	}
+	wait(t, application, "two slides", func() bool { return w.mirror.Editor.Count() == 2 && !w.mirror.Syncing() })
+	w.window.RequestFocus(w.view)
+	w.window.Press(platform.FunctionKey(5))
+	wait(t, application, "the show's two windows", func() bool { return w.show != nil && w.show.pWindow != nil && w.running != nil })
+	sh := w.show
+	if got := last(fullscreenOn(sh.window)); got != "HDMI-1" {
+		t.Fatalf("the slides went full screen on %q, want HDMI-1", got)
+	}
+	if got := last(fullscreenOn(sh.pWindow)); got != "eDP-1" {
+		t.Fatalf("the presenter view went full screen on %q, want eDP-1", got)
+	}
+	if sh.view.presenter || !sh.pView.presenter {
+		t.Fatal("the slides' window shows the presenter view, or the presenter's does not")
+	}
+	shot(t, application, sh.window, "gui-screens-slides")
+	shot(t, application, sh.pWindow, "gui-screens-presenter")
+	// the presenter's window steps the show for both
+	sh.pWindow.Press(platform.KeySpace)
+	wait(t, application, "slide 2", func() bool { return w.running != nil && w.running.Number == 2 && sh.view.show.Number == 2 })
+	// V swaps the screens
+	sh.pWindow.Press(platform.KeyV)
+	if last(fullscreenOn(sh.window)) != "eDP-1" || last(fullscreenOn(sh.pWindow)) != "HDMI-1" {
+		t.Fatalf("V did not swap: slides %v, presenter %v", fullscreenOn(sh.window), fullscreenOn(sh.pWindow))
+	}
+	sh.pWindow.Press(platform.KeyV)
+	if last(fullscreenOn(sh.window)) != "HDMI-1" {
+		t.Fatal("V did not swap back")
+	}
+	// the projector unplugged: the slides come back to the laptop, one window
+	platform.SimulateScreens([]platform.Screen{laptop})
+	platform.ScreensChanged()
+	application.PumpOnce()
+	if sh.pWindow != nil {
+		t.Fatal("the presenter view's window stayed with one screen")
+	}
+	if got := last(fullscreenOn(sh.window)); got != "eDP-1" {
+		t.Fatalf("the slides went to %q, want eDP-1", got)
+	}
+	if sh.view.presenter {
+		t.Fatal("the slides' window shows the presenter view after the unplug")
+	}
+	sh.window.Press(platform.KeyV) // one screen: V is the switch again
+	if !sh.view.presenter {
+		t.Fatal("V is not the presenter view's switch with one screen")
+	}
+	sh.window.Press(platform.KeyV)
+	// plugged in again: split again
+	platform.SimulateScreens([]platform.Screen{laptop, beamer})
+	platform.ScreensChanged()
+	application.PumpOnce()
+	if sh.pWindow == nil || last(fullscreenOn(sh.window)) != "HDMI-1" || last(fullscreenOn(sh.pWindow)) != "eDP-1" {
+		t.Fatal("the show did not split again when the projector came back")
+	}
+	sh.pWindow.Press(platform.KeyEscape)
+	wait(t, application, "the show ended", func() bool {
+		st, _ := s.State(context.Background())
+		return w.show == nil && len(st.Shows) == 0
+	})
+	// Set Up Slide Show: the laptop chosen, remembered by the daemon
+	if err := reg.Run("slideshow.setup", commands.ViaButton); err != nil {
+		t.Fatal(err)
+	}
+	application.PumpOnce()
+	p := w.setup
+	if p == nil {
+		t.Fatal("no Set Up Slide Show dialog")
+	}
+	shot(t, application, w.window, "gui-screens-setup")
+	pick := -1
+	for i, name := range p.names {
+		if name == "eDP-1" {
+			pick = i
+		}
+	}
+	if pick < 0 || p.names[0] != "" {
+		t.Fatalf("the choices %q", p.names)
+	}
+	p.choices.Select(pick)
+	pressIn(t, w, "OK")
+	wait(t, application, "the screen remembered", func() bool {
+		st, _ := s.State(context.Background())
+		return st.Settings.ShowScreen == "eDP-1" && w.setup == nil
+	})
+	w.window.RequestFocus(w.view)
+	w.window.Press(platform.FunctionKey(5))
+	wait(t, application, "the show again", func() bool { return w.show != nil && w.show.pWindow != nil })
+	if last(fullscreenOn(w.show.window)) != "eDP-1" || last(fullscreenOn(w.show.pWindow)) != "HDMI-1" {
+		t.Fatalf("the chosen screen was not kept: slides %v, presenter %v", fullscreenOn(w.show.window), fullscreenOn(w.show.pWindow))
+	}
+	w.show.pWindow.Press(platform.KeyEscape)
+	wait(t, application, "the show ended", func() bool { return w.show == nil })
+}
+

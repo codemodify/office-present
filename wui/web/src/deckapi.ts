@@ -224,6 +224,7 @@ export interface Settings {
 	menuBar: boolean;
 	presenter: boolean;
 	welcomed: boolean;
+	showScreen?: string;
 }
 
 export interface Shape {
@@ -467,6 +468,7 @@ export const CommandAnimate = "animate";
 export const CommandSection = "section";
 export const CommandGeometry = "geometry";
 export const CommandSlide = "slide";
+export const CommandPasteShapes = "pasteshapes";
 export const Stale = "stale";
 export const Unsaved = "unsaved";
 export const ShowStart = "start";

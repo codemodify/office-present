@@ -22,18 +22,74 @@ import (
 	paint2d "goframework.io/graphics-paint2d"
 )
 
-// showWindow is a deck's slide show: a window full screen showing the
-// slide the daemon's show is at (office-ux.md 5.4), or the presenter
+// showWindow is a deck's slide show (office-ux.md 5.4): the slides full
+// screen showing the slide the daemon's show is at, and the presenter
 // view (the slide, the next one, the notes, the clock and the timer).
-// desktop-ui does not list the screens yet (goframework R146), so the
-// show and the presenter view share one window and the presenter view is
-// a switch (Alt+F5, V); a second window or a terminal joins the same
-// show through the daemon.
+// With two screens or more (desktop-ui's platform.Screens, R146) they
+// are two windows, each full screen on a screen of its own: the slides
+// on the screen chosen in Slide Show > Set Up Slide Show, else on one
+// other than the primary (the projector), the presenter view on the
+// primary (the laptop), as PowerPoint; V or Alt+F5 swaps them. With one
+// screen they share one window and the presenter view is a switch (V,
+// Alt+F5). The screens are watched while the show runs: the projector
+// unplugged brings the slides back to the screen left, one plugged in
+// splits them again. A second window or a terminal joins the same show
+// through the daemon.
 type showWindow struct {
-	w      *deckWindow
+	w *deckWindow
+	// window and view are the slides' (in one window, the presenter
+	// view's too, as a switch)
 	window *ui.Window
 	view   *showView
-	stop   chan struct{}
+	// pWindow and pView are the presenter view's on a screen of its own
+	// (nil with one screen)
+	pWindow *ui.Window
+	pView   *showView
+	// on and pOn are the screens the windows were put on ("" none named)
+	on, pOn string
+	// swapped: V or Alt+F5 swapped the two screens
+	swapped bool
+	unwatch func()
+	stop    chan struct{}
+}
+
+// showPlaces are the screens a show's windows go on: the slides' and
+// the presenter view's (ok false for each when there is none to name):
+// the slides on the screen chosen when it is plugged in, else on the
+// first screen other than the primary (the screens come primary first),
+// else on the only one; the presenter view, when wanted, on the primary,
+// or the first other screen when the slides are on the primary; swapped
+// exchanges them.
+func showPlaces(all []platform.Screen, chosen string, presenter, swapped bool) (slides, view platform.Screen, hasSlides, hasView bool) {
+	screens := distinctScreens(all)
+	if len(screens) == 0 {
+		return
+	}
+	si := -1
+	for i, sc := range screens {
+		if chosen != "" && sc.Name == chosen {
+			si = i
+		}
+	}
+	if si < 0 {
+		si = 0
+		if len(screens) > 1 {
+			si = 1
+		}
+	}
+	slides, hasSlides = screens[si], true
+	if presenter && len(screens) > 1 {
+		for i, sc := range screens {
+			if i != si {
+				view, hasView = sc, true
+				break
+			}
+		}
+		if swapped {
+			slides, view = view, slides
+		}
+	}
+	return
 }
 
 // startShow starts the deck's show from a slide (-1: the beginning).
@@ -90,36 +146,60 @@ func (thisRef *deckWindow) setShow(show *deckapi.Show) {
 	copied := *show
 	thisRef.running = &copied
 	if thisRef.show != nil {
-		thisRef.show.view.set(copied)
+		thisRef.show.each(func(v *showView) { v.set(copied) })
 	}
 }
 
-// openShow shows the running show in a window of its own, full screen.
+// distinctScreens are the screens that show pixels of their own: one
+// overlapping a screen before it (a projector mirroring the laptop, the
+// whole of an X screen beside the monitors cut from it) is left out, so
+// the slides never go where the presenter view is.
+func distinctScreens(screens []platform.Screen) []platform.Screen {
+	var out []platform.Screen
+	for _, sc := range screens {
+		r := sc.Rect
+		clash := false
+		for _, k := range out {
+			o := k.Rect
+			if r.X < o.X+o.W && o.X < r.X+r.W && r.Y < o.Y+o.H && o.Y < r.Y+r.H {
+				clash = true
+				break
+			}
+		}
+		if !clash {
+			out = append(out, sc)
+		}
+	}
+	return out
+}
+
+// openShow shows the running show full screen: its slides and, with two
+// screens or more and the presenter view on, the presenter view on
+// another (R146); the screens are watched while it runs.
 func (thisRef *deckWindow) openShow() {
 	if thisRef.running == nil {
 		return
 	}
 	if thisRef.show != nil {
-		thisRef.show.window.RequestFocus(thisRef.show.view)
+		thisRef.show.focus()
 		return
 	}
-	window, err := thisRef.app.application.NewWindow(platform.WindowOptions{Title: thisRef.mirror.Session.Title + " - Slide Show",
-		Width: 1280, Height: 720, MinWidth: 320, MinHeight: 180, Headless: thisRef.app.headless})
+	s := &showWindow{w: thisRef, stop: make(chan struct{})}
+	window, view, err := s.newPane(false)
 	if err != nil {
 		thisRef.toast(err.Error(), widgets.ToastError)
 		return
 	}
-	s := &showWindow{w: thisRef, window: window, stop: make(chan struct{})}
-	s.view = newShowView(thisRef)
+	s.window, s.view = window, view
 	s.view.presenter = thisRef.app.state.Settings.Presenter
-	s.view.set(*thisRef.running)
-	window.SetContent(s.view)
-	window.SetOnCloseRequest(func() bool { thisRef.present(deckapi.ShowEnd); return false })
-	if !thisRef.app.headless {
-		window.SetFullscreen(true)
-	}
-	window.RequestFocus(s.view)
 	thisRef.show = s
+	s.arrange()
+	s.unwatch = platform.WatchScreens(func() {
+		if thisRef.show == s {
+			s.arrange()
+		}
+	})
+	s.focus()
 	// the clock and the timer tick
 	go func() {
 		ticker := time.NewTicker(500 * time.Millisecond)
@@ -131,7 +211,7 @@ func (thisRef *deckWindow) openShow() {
 			case <-ticker.C:
 				thisRef.app.application.Post(func() {
 					if thisRef.show == s {
-						s.view.Invalidate()
+						s.invalidate()
 					}
 				})
 			}
@@ -140,7 +220,108 @@ func (thisRef *deckWindow) openShow() {
 	thisRef.refresh()
 }
 
-// closeShow closes the show's window.
+// newPane makes one of the show's windows: the slides', or the presenter
+// view's on a screen of its own.
+func (thisRef *showWindow) newPane(presenter bool) (*ui.Window, *showView, error) {
+	w := thisRef.w
+	title := w.mirror.Session.Title + " - Slide Show"
+	if presenter {
+		title = w.mirror.Session.Title + " - Presenter View"
+	}
+	window, err := w.app.application.NewWindow(platform.WindowOptions{Title: title,
+		Width: 1280, Height: 720, MinWidth: 320, MinHeight: 180, Headless: w.app.headless})
+	if err != nil {
+		return nil, nil, err
+	}
+	view := newShowView(w)
+	view.owner = thisRef
+	view.presenter = presenter
+	view.fixed = presenter
+	if w.running != nil {
+		view.set(*w.running)
+	}
+	window.SetContent(view)
+	window.SetOnCloseRequest(func() bool { w.present(deckapi.ShowEnd); return false })
+	return window, view, nil
+}
+
+// arrange puts the show's windows on the screens there are now: two
+// windows on two screens, else one (the presenter view a switch in it).
+// It moves only what changed, so a screen watch's burst costs nothing.
+func (thisRef *showWindow) arrange() {
+	w := thisRef.w
+	settings := w.app.state.Settings
+	slides, view, hasSlides, hasView := showPlaces(platform.Screens(), settings.ShowScreen, settings.Presenter, thisRef.swapped)
+	if !hasView {
+		thisRef.swapped = false
+	}
+	if hasView {
+		if thisRef.pWindow == nil {
+			window, v, err := thisRef.newPane(true)
+			if err != nil {
+				w.toast(err.Error(), widgets.ToastError)
+				hasView = false
+			} else {
+				thisRef.pWindow, thisRef.pView = window, v
+				thisRef.view.presenter = false // the slides alone, the notes on the other screen
+				thisRef.view.Invalidate()
+			}
+		}
+	} else if thisRef.pWindow != nil {
+		// one screen left: the presenter view's window goes, its switch
+		// comes back in the slides' window, which shows the slides
+		thisRef.pWindow.Close()
+		thisRef.pWindow, thisRef.pView, thisRef.pOn = nil, nil, ""
+		thisRef.view.presenter = false
+		thisRef.view.Invalidate()
+	}
+	put := func(window *ui.Window, on *string, sc platform.Screen, has bool) {
+		switch {
+		case has && *on != sc.Name:
+			*on = sc.Name
+			if !window.SetFullscreenOn(sc) {
+				window.SetFullscreen(true)
+			}
+		case !has && *on == "" && !w.app.headless:
+			*on = "-" // the screen the window is on, once
+			window.SetFullscreen(true)
+		}
+	}
+	put(thisRef.window, &thisRef.on, slides, hasSlides)
+	if thisRef.pWindow != nil {
+		put(thisRef.pWindow, &thisRef.pOn, view, hasView)
+	}
+	thisRef.focus()
+}
+
+// swap exchanges the slides' and the presenter view's screens (V,
+// Alt+F5 with two screens: PowerPoint's Swap Displays).
+func (thisRef *showWindow) swap() {
+	thisRef.swapped = !thisRef.swapped
+	thisRef.arrange()
+}
+
+// focus gives the keys to the presenter view's window when there is one
+// (the presenter's screen), else to the slides'.
+func (thisRef *showWindow) focus() {
+	if thisRef.pWindow != nil {
+		thisRef.pWindow.RequestFocus(thisRef.pView)
+		return
+	}
+	thisRef.window.RequestFocus(thisRef.view)
+}
+
+// each runs f on the show's views.
+func (thisRef *showWindow) each(f func(*showView)) {
+	f(thisRef.view)
+	if thisRef.pView != nil {
+		f(thisRef.pView)
+	}
+}
+
+func (thisRef *showWindow) invalidate() { thisRef.each(func(v *showView) { v.Invalidate() }) }
+
+// closeShow closes the show's windows.
 func (thisRef *deckWindow) closeShow() {
 	s := thisRef.show
 	if s == nil {
@@ -148,6 +329,12 @@ func (thisRef *deckWindow) closeShow() {
 	}
 	thisRef.show = nil
 	close(s.stop)
+	if s.unwatch != nil {
+		s.unwatch()
+	}
+	if s.pWindow != nil {
+		s.pWindow.Close()
+	}
 	s.window.Close()
 	thisRef.window.RequestFocus(thisRef.view)
 }
@@ -157,9 +344,12 @@ func (thisRef *deckWindow) closeShow() {
 type showView struct {
 	widget.Base
 	w         *deckWindow
+	owner     *showWindow
 	show      deckapi.Show
 	told      time.Time // when show was told: the timer counts on from it
 	presenter bool
+	// fixed: the presenter view's own window, on a screen of its own
+	fixed  bool
 	digits    string // a slide's number typed, then Enter
 	notesSize float32
 	cache     map[string]*paint2d.Image
@@ -342,6 +532,9 @@ func (thisRef *showView) Paint(ctx *paint2d.Context) {
 		where += "   " + s.Section
 	}
 	help := "Space next · Backspace back · B black · W white · P pause · V slide only · Esc end"
+	if thisRef.fixed {
+		help = "Space next · Backspace back · B black · W white · P pause · V swap screens · Esc end"
+	}
 	if thisRef.digits != "" {
 		help = "Go to slide " + thisRef.digits + " (Enter)"
 	}
@@ -422,7 +615,14 @@ func (thisRef *showView) KeyPress(k widget.KeyEvent) bool {
 	return true
 }
 
+// togglePresenter switches the presenter view on and off in the one
+// window; with the presenter view on a screen of its own, it swaps the
+// two screens.
 func (thisRef *showView) togglePresenter() {
+	if o := thisRef.owner; o != nil && o.pWindow != nil {
+		o.swap()
+		return
+	}
 	thisRef.presenter = !thisRef.presenter
 	thisRef.Invalidate()
 }

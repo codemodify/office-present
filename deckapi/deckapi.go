@@ -172,6 +172,12 @@ type Settings struct {
 	Presenter bool `json:"presenter"`
 	// Welcomed is set once the first-run banner was dismissed.
 	Welcomed bool `json:"welcomed"`
+	// ShowScreen is the screen a desktop UI shows the slides on, by the
+	// window system's name for it (Slide Show > Set Up Slide Show); ""
+	// is automatic: a screen other than the primary when there are two
+	// or more, the presenter view then on the primary (5.4, as
+	// PowerPoint). A name not plugged in counts as automatic.
+	ShowScreen string `json:"showScreen,omitempty"`
 }
 
 // Format is a file format the daemon reads or writes.
@@ -293,6 +299,7 @@ const (
 	CommandSection       = "section"       // a section named Text starts at the shown slide ("": none)
 	CommandGeometry      = "geometry"      // Boxes' x, y, w, h and rotate set (a drag ended)
 	CommandSlide         = "slide"         // the shown slide's Djot text set to Text (a change no other command names)
+	CommandPasteShapes   = "pasteshapes"   // Data: shapes copied (CopyShapes' Native) added on the shown slide, selected
 )
 
 // EditInput is one editing command.

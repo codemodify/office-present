@@ -43,6 +43,7 @@ type deckWindow struct {
 	notice  *widgets.Label
 	bars    *widgets.FlexBox
 	show    *showWindow
+	setup   *setupPrompt // Set Up Slide Show, while it is up
 	running *deckapi.Show // the daemon's show of this deck, when one runs
 	// presenter is the presenter view's switch (Slide Show > Presenter
 	// View), the settings' at first.
@@ -117,7 +118,7 @@ func (thisRef *deckWindow) loaded(first bool) {
 		thisRef.view.reloaded()
 	}
 	if thisRef.show != nil {
-		thisRef.show.view.Invalidate()
+		thisRef.show.invalidate()
 	}
 	thisRef.refresh()
 }
@@ -324,6 +325,7 @@ func (thisRef *deckWindow) hooks() appui.Hooks {
 			"insert.picture":          thisRef.insertPicture,
 			"insert.link":             thisRef.insertLink,
 			"slideshow.frombeginning": func() { thisRef.startShow(-1) },
+			"slideshow.setup":         func() { thisRef.setUpShow() },
 			"slideshow.fromcurrent": func() {
 				if thisRef.mirror.Ready() {
 					thisRef.startShow(thisRef.mirror.Editor.Index())
@@ -335,7 +337,8 @@ func (thisRef *deckWindow) hooks() appui.Hooks {
 				thisRef.app.setSettings(settings)
 				if thisRef.show != nil {
 					thisRef.show.view.presenter = settings.Presenter
-					thisRef.show.view.Invalidate()
+					thisRef.show.arrange() // with two screens, the presenter view's window comes or goes
+					thisRef.show.invalidate()
 				}
 				thisRef.refresh()
 			},
@@ -346,7 +349,7 @@ func (thisRef *deckWindow) hooks() appui.Hooks {
 			"view.menubar":        func() bool { return thisRef.ui.Ribbon.Prefs().MenuBar },
 		},
 		Enabled: map[string]func() bool{"file.new": always, "file.open": always, "file.options": always, "view.menubar": always,
-			"slideshow.presenter": always},
+			"slideshow.presenter": always, "slideshow.setup": always},
 	}
 }
 
