@@ -29,12 +29,14 @@ import (
 // recovered decks, the first run's note, a show running elsewhere), the
 // status bar below; and its slide show's window while one runs.
 type deckWindow struct {
-	app     *guiApp
-	window  *ui.Window
-	mirror  *mirror.Mirror
-	ui      *appui.App
-	shell   *rgui.Shell
-	body    *widgets.FlexBox
+	app    *guiApp
+	window *ui.Window
+	mirror *mirror.Mirror
+	ui     *appui.App
+	shell  *rgui.Shell
+	body   *widgets.FlexBox
+	// pick answers the file dialogs in tests (nil: the dialog)
+	pick    func(options widgets.FileDialogOptions, picked func(path string))
 	canvas  *widgets.FlexBox // the canvas's place
 	view    *slideView
 	status  *widgets.StatusBar
@@ -377,6 +379,10 @@ func (thisRef *deckWindow) folder() string {
 // fileDialog asks for a file: the desktop's own dialog where there is
 // one, else the toolkit's.
 func (thisRef *deckWindow) fileDialog(options widgets.FileDialogOptions, picked func(path string)) {
+	if thisRef.pick != nil { // a test answers it
+		thisRef.pick(options, picked)
+		return
+	}
 	options.Native = true
 	options.OnPick = func(path string) {
 		thisRef.app.application.Post(func() { picked(path) })
@@ -401,7 +407,11 @@ func (thisRef *deckWindow) save() {
 
 // saveAs asks for a name, then saves; a format that loses part of the
 // deck asks first (the keep-format dialog, 2.7).
-func (thisRef *deckWindow) saveAs(format string) {
+func (thisRef *deckWindow) saveAs(format string) { thisRef.saveAsThen(format, nil) }
+
+// saveAsThen asks for a name and saves there; then runs once saved (a
+// canceled dialog or a failed save runs nothing).
+func (thisRef *deckWindow) saveAsThen(format string, then func()) {
 	s := thisRef.mirror.Session
 	name := strings.TrimSuffix(s.Title, filepath.Ext(s.Title))
 	ext := ".xdeck"
@@ -414,10 +424,10 @@ func (thisRef *deckWindow) saveAs(format string) {
 		}
 	}
 	thisRef.fileDialog(widgets.FileDialogOptions{Title: "Save As", Mode: widgets.FileSave, Path: thisRef.folder(), Name: name + ext,
-		Filter: "*.xdeck *.pptx *.odp"}, func(path string) { thisRef.saveAsPath(path, false) })
+		Filter: "*.xdeck *.pptx *.odp"}, func(path string) { thisRef.saveAsPath(path, false, then) })
 }
 
-func (thisRef *deckWindow) saveAsPath(path string, confirm bool) {
+func (thisRef *deckWindow) saveAsPath(path string, confirm bool, then func()) {
 	id := thisRef.mirror.Session.ID
 	var result deckapi.SaveResult
 	thisRef.call(func(ctx context.Context) (err error) {
@@ -426,6 +436,9 @@ func (thisRef *deckWindow) saveAsPath(path string, confirm bool) {
 	}, func() {
 		if result.Saved {
 			thisRef.toast("Saved "+filepath.Base(result.Path), widgets.ToastSuccess)
+			if then != nil {
+				then()
+			}
 			return
 		}
 		if len(result.Lost) > 0 {
@@ -437,9 +450,9 @@ func (thisRef *deckWindow) saveAsPath(path string, confirm bool) {
 				OnResult: func(r widgets.MessageResult) {
 					switch r {
 					case widgets.ResultYes:
-						thisRef.saveAsPath(result.Path, true)
+						thisRef.saveAsPath(result.Path, true, then)
 					case widgets.ResultNo:
-						thisRef.saveAsPath(strings.TrimSuffix(result.Path, filepath.Ext(result.Path))+".xdeck", true)
+						thisRef.saveAsPath(strings.TrimSuffix(result.Path, filepath.Ext(result.Path))+".xdeck", true, then)
 					}
 				}})
 		}
@@ -538,8 +551,8 @@ func (thisRef *deckWindow) saveThenClose() {
 		result, err = thisRef.app.api.Save(ctx, deckapi.SessionRef{Session: id})
 		return err
 	}, func() {
-		if result.NeedsSaveAs {
-			thisRef.saveAs("")
+		if result.NeedsSaveAs { // a name first; the window closes once saved
+			thisRef.saveAsThen("", func() { thisRef.close(false) })
 			return
 		}
 		thisRef.close(false)
