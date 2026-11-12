@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"image"
+	"image/png"
 	"context"
 	"os"
 	"path/filepath"
@@ -604,3 +606,52 @@ func TestShowOnScreens(t *testing.T) {
 	wait(t, application, "the show ended", func() bool { return w.show == nil })
 }
 
+// TestCopyPasteShapes: a shape selected, Ctrl+C puts the app's form, a PNG
+// and an SVG on the clipboard; Ctrl+V pastes a copy (the daemon's deck
+// alike), Ctrl+X cuts; a picture another program copied pastes as a
+// picture.
+func TestCopyPasteShapes(t *testing.T) {
+	application, app, s := start(t)
+	w := app.order[0]
+	reg := w.ui.Registry
+	if err := reg.Run("shape.star", commands.ViaButton); err != nil {
+		t.Fatal(err)
+	}
+	e := w.mirror.Editor
+	wait(t, application, "the star", func() bool { return len(e.Slide().Shapes) == 3 && !w.mirror.Syncing() })
+	w.window.RequestFocus(w.view)
+	w.window.Press(platform.KeyC, platform.ModCtrl)
+	clip := app.clipboard.(*memClipboard)
+	for _, mime := range []string{edits.ClipMIME, "image/png", "image/svg+xml"} {
+		if data, ok := clip.GetItem(mime); !ok || len(data) == 0 {
+			t.Fatalf("no %s on the clipboard", mime)
+		}
+	}
+	w.window.Press(platform.KeyV, platform.ModCtrl)
+	wait(t, application, "the pasted star", func() bool {
+		return len(e.Slide().Shapes) == 4 && !w.mirror.Syncing() && strings.Count(deckText(t, s, w.mirror.Session.ID), "shape=star") == 2
+	})
+	shot(t, application, w.window, "gui-pasted-shapes")
+	w.window.Press(platform.KeyX, platform.ModCtrl)
+	wait(t, application, "the star cut", func() bool { return len(e.Slide().Shapes) == 3 && !w.mirror.Syncing() })
+	// another program's picture
+	clip.SetItems(platform.ClipboardItem{Type: "image/png", Data: tinyPNG(t)})
+	e.Select()
+	w.window.Press(platform.KeyV, platform.ModCtrl)
+	wait(t, application, "the pasted picture", func() bool {
+		return !w.mirror.Syncing() && strings.Contains(deckText(t, s, w.mirror.Session.ID), "![Pasted picture](media/")
+	})
+}
+
+func tinyPNG(t *testing.T) []byte {
+	t.Helper()
+	img := image.NewRGBA(image.Rect(0, 0, 8, 4))
+	for i := range img.Pix {
+		img.Pix[i] = 180
+	}
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}

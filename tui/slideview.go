@@ -24,6 +24,9 @@ type slideView struct {
 	*stui.View
 	m         *mirror.Mirror
 	clipboard string
+	// shapes are the shapes copied last (edits' clip), pasted by Ctrl+V
+	// with no caret in a text while no text was copied after them
+	shapes []byte
 	changed   bool
 }
 
@@ -70,7 +73,7 @@ func (thisRef *slideView) Handle(ev ui.Event) bool {
 				thisRef.cut()
 				return true
 			case 'v':
-				thisRef.paste(thisRef.clipboard)
+				thisRef.pasteKey()
 				return true
 			}
 		}
@@ -188,14 +191,22 @@ func (thisRef *slideView) after(place deckapi.Place, refs []string, boxes map[st
 }
 
 // copy puts the selected text on the terminal's clipboard (OSC 52 where
-// the terminal takes it) and the view's own.
+// the terminal takes it) and the view's own; with shapes selected (no
+// caret in a text), the shapes, in the view's own clipboard (a terminal's
+// clipboard carries text only).
 func (thisRef *slideView) copy() {
 	e := thisRef.Editor
-	text := e.Text.SelectedText()
-	if !e.Editing() || text == "" {
+	if !e.Editing() {
+		if clip, err := edits.CopyShapes(e); err == nil && clip != nil {
+			thisRef.shapes = clip.Encode()
+		}
 		return
 	}
-	thisRef.clipboard = text
+	text := e.Text.SelectedText()
+	if text == "" {
+		return
+	}
+	thisRef.clipboard, thisRef.shapes = text, nil
 	if app := thisRef.App(); app != nil {
 		app.Clipboard().Copy(text)
 	}
@@ -203,11 +214,27 @@ func (thisRef *slideView) copy() {
 
 func (thisRef *slideView) cut() {
 	e := thisRef.Editor
-	if !e.Editing() || e.Text.Selection().Empty() {
+	if !e.Editing() {
+		if len(e.Selected()) > 0 {
+			thisRef.copy()
+			thisRef.do(deckapi.EditInput{Command: deckapi.CommandShapes})
+		}
+		return
+	}
+	if e.Text.Selection().Empty() {
 		return
 	}
 	thisRef.copy()
 	thisRef.do(deckapi.EditInput{Command: deckapi.CommandCut})
+}
+
+// pasteKey is Ctrl+V: the shapes copied last, else the text.
+func (thisRef *slideView) pasteKey() {
+	if !thisRef.Editor.Editing() && thisRef.shapes != nil {
+		thisRef.do(deckapi.EditInput{Command: deckapi.CommandPasteShapes, Data: thisRef.shapes})
+		return
+	}
+	thisRef.paste(thisRef.clipboard)
 }
 
 func (thisRef *slideView) paste(text string) {

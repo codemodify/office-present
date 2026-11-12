@@ -66,6 +66,11 @@ type Presentations interface {
 	Picture(ctx context.Context, in PictureInput) (Picture, error)
 	// Edit applies an editing command at a place (Command's names).
 	Edit(ctx context.Context, in EditInput) (EditResult, error)
+	// CopyShapes copies the shapes selected at a place: the app's own
+	// form (CommandPasteShapes pastes it, here or in another deck, with
+	// its pictures) and pictures of them for other programs. Nothing
+	// changes.
+	CopyShapes(ctx context.Context, in CopyInput) (ShapesClip, error)
 	// Undo takes the session's last step back; Redo applies it again.
 	Undo(ctx context.Context, in SessionRef) (EditResult, error)
 	Redo(ctx context.Context, in SessionRef) (EditResult, error)
@@ -323,6 +328,21 @@ type EditInput struct {
 	Y        float64 `json:"y,omitempty"`
 	By       int     `json:"by,omitempty"`
 	Boxes    []Box   `json:"boxes,omitempty"`
+}
+
+// CopyInput is a place whose selected shapes are copied.
+type CopyInput struct {
+	Session string `json:"session"`
+	Place   Place  `json:"place"`
+}
+
+// ShapesClip is shapes copied: Native for CommandPasteShapes (empty when
+// no shape was selected), and PNG and SVG pictures of them, cut to them
+// on a transparent ground.
+type ShapesClip struct {
+	Native []byte `json:"native,omitempty"`
+	PNG    []byte `json:"png,omitempty"`
+	SVG    []byte `json:"svg,omitempty"`
 }
 
 // Box is a shape's geometry as written (CommandGeometry): its reference

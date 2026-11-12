@@ -429,6 +429,27 @@ func (thisRef *Service) Edit(_ context.Context, in deckapi.EditInput) (deckapi.E
 	return thisRef.changedLocked(s), nil
 }
 
+// CopyShapes copies the shapes selected at a place (the daemon's editor
+// put there, as Edit does), changing nothing.
+func (thisRef *Service) CopyShapes(_ context.Context, in deckapi.CopyInput) (deckapi.ShapesClip, error) {
+	thisRef.lock.Lock()
+	defer thisRef.lock.Unlock()
+	s, err := thisRef.get(in.Session)
+	if err != nil {
+		return deckapi.ShapesClip{}, err
+	}
+	in.Place.Text, in.Place.Notes = false, false
+	edits.Put(s.editor, in.Place, false)
+	clip, err := edits.CopyShapes(s.editor)
+	if err != nil || clip == nil {
+		return deckapi.ShapesClip{}, err
+	}
+	out := deckapi.ShapesClip{Native: clip.Encode()}
+	out.PNG, _ = edits.ShapesPicture(s.editor, "png")
+	out.SVG, _ = edits.ShapesPicture(s.editor, "svg")
+	return out, nil
+}
+
 func (thisRef *Service) Undo(_ context.Context, in deckapi.SessionRef) (deckapi.EditResult, error) {
 	return thisRef.history(in.Session, true)
 }

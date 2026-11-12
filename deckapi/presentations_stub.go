@@ -25,6 +25,7 @@ func init() {
 	protocol.RegisterMethods[Presentations](
 		protocol.Method{Name: "Close", Func: Presentations.Close},
 		protocol.Method{Name: "Convert", Func: Presentations.Convert},
+		protocol.Method{Name: "CopyShapes", Func: Presentations.CopyShapes},
 		protocol.Method{Name: "Edit", Func: Presentations.Edit},
 		protocol.Method{Name: "Export", Func: Presentations.Export},
 		protocol.Method{Name: "Files", Func: Presentations.Files},
@@ -84,6 +85,12 @@ func (thisRef presentationsStub) Picture(ctx context.Context, in PictureInput) (
 func (thisRef presentationsStub) Edit(ctx context.Context, in EditInput) (EditResult, error) {
 	var out EditResult
 	err := thisRef.caller.Invoke(ctx, presentationsAPI+".Edit", in, &out)
+	return out, err
+}
+
+func (thisRef presentationsStub) CopyShapes(ctx context.Context, in CopyInput) (ShapesClip, error) {
+	var out ShapesClip
+	err := thisRef.caller.Invoke(ctx, presentationsAPI+".CopyShapes", in, &out)
 	return out, err
 }
 

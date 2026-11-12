@@ -410,7 +410,7 @@ func (thisRef *tuiApp) hooks() appui.Hooks {
 			},
 			"home.cut":                withView((*slideView).cut),
 			"home.copy":               withView((*slideView).copy),
-			"home.paste":              withView(func(v *slideView) { v.paste(v.clipboard) }),
+			"home.paste":              withView((*slideView).pasteKey),
 			"home.section":            thisRef.section,
 			"insert.picture":          thisRef.insertPicture,
 			"insert.link":             thisRef.insertLink,

@@ -301,3 +301,25 @@ func TestPassword(t *testing.T) {
 		t.Fatalf("%d sessions after Cancel", len(st.Sessions))
 	}
 }
+
+// TestCopyPasteShapes: a shape selected, Ctrl+C then Ctrl+V pastes a copy
+// (the daemon's deck alike); Ctrl+X cuts it.
+func TestCopyPasteShapes(t *testing.T) {
+	d, app, s := start(t, 120, nil, false)
+	if err := app.ui.Registry.Run("shape.ellipse", commands.ViaButton); err != nil {
+		t.Fatal(err)
+	}
+	e := app.current.mirror.Editor
+	id := app.current.mirror.Session.ID
+	wait(t, d, "the ellipse", func() bool { return len(e.Slide().Shapes) == 3 && len(e.Selected()) == 1 })
+	d.Press("ctrl+c")
+	d.Press("ctrl+v")
+	wait(t, d, "the pasted ellipse", func() bool {
+		return !app.current.mirror.Syncing() && strings.Count(deckText(t, s, id), "shape=ellipse") == 2
+	})
+	shot(t, d, "tui-pasted-shapes")
+	d.Press("ctrl+x")
+	wait(t, d, "the ellipse cut", func() bool {
+		return !app.current.mirror.Syncing() && strings.Count(deckText(t, s, id), "shape=ellipse") == 1
+	})
+}

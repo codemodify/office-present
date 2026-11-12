@@ -467,3 +467,34 @@ func TestPasswordAndImports(t *testing.T) {
 		}
 	}
 }
+
+// TestCopyShapes: the shapes selected at a place come back as the app's
+// form and pictures, the deck unchanged; pasted by Edit, a copy more.
+func TestCopyShapes(t *testing.T) {
+	ctx := context.Background()
+	s, _ := newService(t, "")
+	session, err := s.New(ctx, deckapi.NewInput{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := newMirror(t, s, session.ID)
+	m.edit(t, s, session.ID, deckapi.EditInput{Command: deckapi.CommandShape, Text: "arrow"})
+	place := edits.PlaceOf(m.e)
+	rev := m.rev
+	clip, err := s.CopyShapes(ctx, deckapi.CopyInput{Session: session.ID, Place: place})
+	if err != nil || len(clip.Native) == 0 || len(clip.PNG) == 0 || !bytes.Contains(clip.SVG, []byte("<svg")) {
+		t.Fatalf("copied %d, %d, %d bytes: %v", len(clip.Native), len(clip.PNG), len(clip.SVG), err)
+	}
+	st, _ := s.State(ctx)
+	if st.Sessions[0].Rev != rev || st.Sessions[0].Dirty != true {
+		t.Fatalf("copying changed the session: %+v", st.Sessions[0])
+	}
+	m.edit(t, s, session.ID, deckapi.EditInput{Command: deckapi.CommandPasteShapes, Data: clip.Native})
+	if n := strings.Count(string(m.e.Doc.Deck.Canonical()), "shape=arrow"); n != 2 {
+		t.Fatalf("%d arrows after the paste", n)
+	}
+	empty, err := s.CopyShapes(ctx, deckapi.CopyInput{Session: session.ID, Place: deckapi.Place{Slide: 0}})
+	if err != nil || len(empty.Native) != 0 {
+		t.Fatalf("nothing selected copied %d bytes: %v", len(empty.Native), err)
+	}
+}

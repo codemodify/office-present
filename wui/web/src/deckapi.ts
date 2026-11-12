@@ -42,6 +42,11 @@ export interface ConvertResult {
 	notes?: string[] | null;
 }
 
+export interface CopyInput {
+	session: string;
+	place: Place;
+}
+
 export interface EditInput {
 	session: string;
 	rev: number;
@@ -241,6 +246,12 @@ export interface Shape {
 	text: Text;
 }
 
+export interface ShapesClip {
+	native?: string | null;
+	png?: string | null;
+	svg?: string | null;
+}
+
 export interface Show {
 	session: string;
 	running: boolean;
@@ -325,6 +336,7 @@ export const PresentationsVersion = "0.1.0";
 export interface Presentations {
 	Close(input: CloseInput, options?: CallOptions): Promise<State>;
 	Convert(input: ConvertInput, options?: CallOptions): Promise<ConvertResult>;
+	CopyShapes(input: CopyInput, options?: CallOptions): Promise<ShapesClip>;
 	Edit(input: EditInput, options?: CallOptions): Promise<EditResult>;
 	Export(input: ExportInput, options?: CallOptions): Promise<ExportResult>;
 	Files(input: string, options?: CallOptions): Promise<Folder>;
@@ -350,6 +362,7 @@ export function newPresentations(caller: Caller): Presentations {
 	return {
 		Close: (input: CloseInput, options?: CallOptions) => caller.call(PresentationsAPI + ".Close", { value: input }, "value", options) as Promise<State>,
 		Convert: (input: ConvertInput, options?: CallOptions) => caller.call(PresentationsAPI + ".Convert", { value: input }, "value", options) as Promise<ConvertResult>,
+		CopyShapes: (input: CopyInput, options?: CallOptions) => caller.call(PresentationsAPI + ".CopyShapes", { value: input }, "value", options) as Promise<ShapesClip>,
 		Edit: (input: EditInput, options?: CallOptions) => caller.call(PresentationsAPI + ".Edit", { value: input }, "value", options) as Promise<EditResult>,
 		Export: (input: ExportInput, options?: CallOptions) => caller.call(PresentationsAPI + ".Export", { value: input }, "value", options) as Promise<ExportResult>,
 		Files: (input: string, options?: CallOptions) => caller.call(PresentationsAPI + ".Files", { value: input }, "value", options) as Promise<Folder>,
@@ -389,6 +402,7 @@ export function presentationsStates(handlers: { [Name in keyof PresentationsStat
 export interface PresentationsImplementation {
 	Close(input: CloseInput, context: HandlerContext): Promise<State> | State;
 	Convert(input: ConvertInput, context: HandlerContext): Promise<ConvertResult> | ConvertResult;
+	CopyShapes(input: CopyInput, context: HandlerContext): Promise<ShapesClip> | ShapesClip;
 	Edit(input: EditInput, context: HandlerContext): Promise<EditResult> | EditResult;
 	Export(input: ExportInput, context: HandlerContext): Promise<ExportResult> | ExportResult;
 	Files(input: string, context: HandlerContext): Promise<Folder> | Folder;
@@ -416,6 +430,7 @@ export function implementPresentations(implementation: PresentationsImplementati
 		functions: {
 			Close: { input: true, result: "value", call: (input: unknown, stream: unknown, context: HandlerContext) => implementation.Close(input as CloseInput, context) },
 			Convert: { input: true, result: "value", call: (input: unknown, stream: unknown, context: HandlerContext) => implementation.Convert(input as ConvertInput, context) },
+			CopyShapes: { input: true, result: "value", call: (input: unknown, stream: unknown, context: HandlerContext) => implementation.CopyShapes(input as CopyInput, context) },
 			Edit: { input: true, result: "value", call: (input: unknown, stream: unknown, context: HandlerContext) => implementation.Edit(input as EditInput, context) },
 			Export: { input: true, result: "value", call: (input: unknown, stream: unknown, context: HandlerContext) => implementation.Export(input as ExportInput, context) },
 			Files: { input: true, result: "value", call: (input: unknown, stream: unknown, context: HandlerContext) => implementation.Files(input as string, context) },

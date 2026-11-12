@@ -302,6 +302,9 @@ func Apply(e *slideedit.Editor, registry *Commands, in deckapi.EditInput) error 
 		return geometry(e, in.Boxes)
 	case deckapi.CommandSlide:
 		return replaceSlide(e, in.Text)
+	case deckapi.CommandPasteShapes:
+		e.StopEditing()
+		return PasteShapes(e, in.Data)
 	}
 	if in.Command == "home.newslide" {
 		return newSlide(e, "")

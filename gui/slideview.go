@@ -9,6 +9,7 @@ import (
 	"github.com/codemodify/office-shared/ui/docedit"
 	"github.com/codemodify/office-shared/ui/slideedit"
 	sgui "github.com/codemodify/office-shared/ui/slideedit/gui"
+	widgets "goframework.io/desktop-ui-widgets"
 	"goframework.io/desktop-ui/platform"
 	"goframework.io/desktop-ui/widget"
 )
@@ -25,19 +26,13 @@ import (
 type slideView struct {
 	*sgui.Canvas
 	w         *deckWindow
-	clipboard interface {
-		Set(string)
-		Get() string
-	}
+	clipboard clipboard
 	// changed: the canvas changed the deck itself since it was handed an
 	// event (the mirror's own commands are not counted).
 	changed bool
 }
 
-func newSlideView(e *slideedit.Editor, w *deckWindow, clipboard interface {
-	Set(string)
-	Get() string
-}) *slideView {
+func newSlideView(e *slideedit.Editor, w *deckWindow, clipboard clipboard) *slideView {
 	inner := sgui.New(e)
 	v := &slideView{Canvas: inner, w: w, clipboard: clipboard}
 	inner.Init(v)
@@ -239,27 +234,71 @@ func (thisRef *slideView) IMECommit(s string) {
 	}
 }
 
-// Copy puts the selected text on the clipboard.
+// Copy puts the selected text on the clipboard; with shapes selected
+// (no caret in a text), the shapes: the app's own form (pasted here or
+// in another deck, with their pictures), and PNG and SVG pictures of them
+// for other programs.
 func (thisRef *slideView) Copy() {
-	if text := thisRef.Editor.Text.SelectedText(); thisRef.Editor.Editing() && text != "" {
-		thisRef.clipboard.Set(text)
+	e := thisRef.Editor
+	if e.Editing() {
+		if text := e.Text.SelectedText(); text != "" {
+			thisRef.clipboard.Set(text)
+		}
+		return
 	}
+	clip, err := edits.CopyShapes(e)
+	if err != nil {
+		thisRef.w.toast(err.Error(), widgets.ToastError)
+		return
+	}
+	if clip == nil {
+		return
+	}
+	items := []platform.ClipboardItem{{Type: edits.ClipMIME, Data: clip.Encode()}}
+	if data, err := edits.ShapesPicture(e, "png"); err == nil {
+		items = append(items, platform.ClipboardItem{Type: "image/png", Data: data})
+	}
+	if data, err := edits.ShapesPicture(e, "svg"); err == nil {
+		items = append(items, platform.ClipboardItem{Type: "image/svg+xml", Data: data})
+	}
+	thisRef.clipboard.SetItems(items...)
 }
 
-// Cut copies the selected text and deletes it.
+// Cut copies the selected text and deletes it; or the selected shapes.
 func (thisRef *slideView) Cut() {
 	e := thisRef.Editor
-	if !e.Editing() || e.Text.Selection().Empty() {
+	if !e.Editing() {
+		if len(e.Selected()) > 0 {
+			thisRef.Copy()
+			thisRef.do(deckapi.EditInput{Command: deckapi.CommandShapes})
+		}
+		return
+	}
+	if e.Text.Selection().Empty() {
 		return
 	}
 	thisRef.Copy()
 	thisRef.do(deckapi.EditInput{Command: deckapi.CommandCut})
 }
 
-// Paste types the clipboard's text, its lines as paragraphs, into the
-// text or the selected shape's.
+// Paste pastes shapes copied (the app's own form) on the slide; with no
+// caret in a text, a picture another program copied (PNG, JPEG, GIF)
+// as a picture on the slide; else the clipboard's text, its lines as
+// paragraphs, into the text or the selected shape's.
 func (thisRef *slideView) Paste() {
 	e := thisRef.Editor
+	if !e.Editing() {
+		if data, ok := thisRef.clipboard.GetItem(edits.ClipMIME); ok && len(data) > 0 {
+			thisRef.do(deckapi.EditInput{Command: deckapi.CommandPasteShapes, Data: data})
+			return
+		}
+		for _, mime := range []string{"image/png", "image/jpeg", "image/gif"} {
+			if data, ok := thisRef.clipboard.GetItem(mime); ok && len(data) > 0 {
+				thisRef.do(deckapi.EditInput{Command: deckapi.CommandPicture, Data: data, Name: "pasted." + strings.TrimPrefix(mime, "image/"), Text: "Pasted picture"})
+				return
+			}
+		}
+	}
 	if !e.Editing() && len(e.Selected()) != 1 {
 		return
 	}
@@ -268,11 +307,40 @@ func (thisRef *slideView) Paste() {
 	}
 }
 
-// memClipboard is a clipboard of the process's own (headless runs).
-type memClipboard struct{ text string }
+// clipboard is the system's clipboard, or the process's own.
+type clipboard interface {
+	Set(string)
+	Get() string
+	SetItems(items ...platform.ClipboardItem)
+	GetItem(mime string) ([]byte, bool)
+}
 
-func (thisRef *memClipboard) Set(s string) { thisRef.text = s }
+// memClipboard is a clipboard of the process's own (headless runs).
+type memClipboard struct {
+	text  string
+	items []platform.ClipboardItem
+}
+
+func (thisRef *memClipboard) Set(s string) { thisRef.text, thisRef.items = s, nil }
 func (thisRef *memClipboard) Get() string  { return thisRef.text }
+
+func (thisRef *memClipboard) SetItems(items ...platform.ClipboardItem) {
+	thisRef.text, thisRef.items = "", append([]platform.ClipboardItem(nil), items...)
+	for _, it := range items {
+		if platform.IsTextMime(it.Type) {
+			thisRef.text = string(it.Data)
+		}
+	}
+}
+
+func (thisRef *memClipboard) GetItem(mime string) ([]byte, bool) {
+	for _, it := range thisRef.items {
+		if it.Type == mime {
+			return it.Data, true
+		}
+	}
+	return nil, false
+}
 
 // platformClipboard is the system's clipboard (desktop-ui's platform).
 type platformClipboard struct{ fallback memClipboard }
@@ -287,4 +355,13 @@ func (thisRef *platformClipboard) Get() string {
 		return strings.ReplaceAll(s, "\r\n", "\n")
 	}
 	return thisRef.fallback.Get()
+}
+
+func (thisRef *platformClipboard) SetItems(items ...platform.ClipboardItem) {
+	thisRef.fallback.SetItems(items...)
+	platform.ClipboardSetItems(items...)
+}
+
+func (thisRef *platformClipboard) GetItem(mime string) ([]byte, bool) {
+	return platform.ClipboardGetItem(mime)
 }

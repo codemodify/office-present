@@ -17,7 +17,7 @@
 import { connect, NotConnectedError, RemoteError, type Status } from "app-client-typescript";
 import {
 	CommandAnimate, CommandBackspace, CommandCut, CommandDelete, CommandEnter, CommandGeometry, CommandLayout, CommandLineBreak, CommandLink,
-	CommandMoveSlide, CommandNewSlide, CommandNudge, CommandPaste, CommandPicture, CommandSection, CommandShape, CommandShapes, CommandSize,
+	CommandMoveSlide, CommandNewSlide, CommandNudge, CommandPaste, CommandPasteShapes, CommandPicture, CommandSection, CommandShape, CommandShapes, CommandSize,
 	CodeNeedsPassword, CodeWrongPassword,
 	CommandTab, CommandTheme, CommandTransition, CommandTransitionAll, CommandType, newPresentations, presentationsStates,
 	ShowBlack, ShowEnd, ShowGoTo, ShowNext, ShowPause, ShowPrev, ShowReset, ShowResume, ShowStart, ShowWhite, Stale, StateEvent, Unsaved,
@@ -700,6 +700,61 @@ const keys: Record<string, () => void> = {
 	"pageup": () => goTo(slide - 1),
 };
 
+// --- shapes on the clipboard ---------------------------------------------------------
+
+// copiedShapes is the app's form of the shapes copied last in this page
+// (deckapi's CopyShapes), pasted when the system's clipboard holds no
+// newer copy of them.
+let copiedShapes = "";
+
+// copyShapes copies the selected shapes: the app's form, kept here and put
+// on the system's clipboard as HTML (a picture of the shapes carrying the
+// app's form, which Present pages and other programs paste) with a PNG of
+// them; cut then deletes them.
+async function copyShapes(cut: boolean): Promise<void> {
+	if (!api || !current || selected.length === 0) return;
+	await queue;
+	const clip = await api.CopyShapes({ session: current, place: currentPlace() });
+	if (!clip.native) return;
+	copiedShapes = clip.native;
+	const html = `<img alt="Shapes copied from Present" src="data:image/png;base64,${clip.png ?? ""}" data-office-present-shapes="${clip.native}">`;
+	try {
+		const items: Record<string, Blob> = { "text/html": new Blob([html], { type: "text/html" }) };
+		if (clip.png) items["image/png"] = new Blob([fromBase64(clip.png)], { type: "image/png" });
+		await navigator.clipboard.write([new ClipboardItem(items)]);
+	} catch {
+		// the browser keeps its clipboard: the page's own copy still pastes here
+	}
+	if (cut) edit(CommandShapes);
+}
+
+// a paste with no caret in a text: shapes copied from Present (from the
+// HTML that carries them, else the page's own copy), else a picture
+// another program copied
+document.addEventListener("paste", (event) => {
+	if (mode !== "edit" || editing || document.activeElement === notesText || !current) return;
+	const target = event.target as HTMLElement;
+	if (target.closest?.("input, select, textarea, [contenteditable]")) return;
+	const data = event.clipboardData;
+	const html = data?.getData("text/html") ?? "";
+	const carried = /data-office-present-shapes="([A-Za-z0-9+/=]+)"/.exec(html)?.[1];
+	if (carried) {
+		event.preventDefault();
+		edit(CommandPasteShapes, { data: carried });
+		return;
+	}
+	const file = Array.from(data?.files ?? []).find((f) => /^image\/(png|jpeg|gif)$/.test(f.type));
+	if (file) {
+		event.preventDefault();
+		void file.arrayBuffer().then((b) => edit(CommandPicture, { data: toBase64(new Uint8Array(b)), name: file.name || "pasted.png", text: "Pasted picture" }));
+		return;
+	}
+	if (copiedShapes && !(data?.getData("text/plain"))) {
+		event.preventDefault();
+		edit(CommandPasteShapes, { data: copiedShapes });
+	}
+});
+
 document.addEventListener("keydown", (event) => {
 	const name = keyName(event);
 	if (mode !== "edit" || !$("show").hidden) {
@@ -741,6 +796,13 @@ document.addEventListener("keydown", (event) => {
 				goTo(slide - 1);
 			} else {
 				goTo(slide + 1);
+			}
+			return;
+		case "ctrl+c":
+		case "ctrl+x":
+			if (selected.length > 0) {
+				event.preventDefault();
+				void copyShapes(name === "ctrl+x").catch(failed);
 			}
 			return;
 		case "delete":

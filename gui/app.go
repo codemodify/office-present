@@ -35,10 +35,7 @@ type guiApp struct {
 	// wanted are sessions asked for (opened, made) whose windows are to
 	// come with the state that lists them.
 	wanted    map[string]bool
-	clipboard interface {
-		Set(string)
-		Get() string
-	}
+	clipboard clipboard
 	headless bool
 	quit     func()
 	// prompt is the newest password dialog; waiting the empty content
