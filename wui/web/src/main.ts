@@ -1,0 +1,1693 @@
+// The web UI's page (office-ux.md 5.8): the decks office-presentd owns,
+// in a browser. It connects to the daemon through the server that serves
+// it (/clients), draws a slide from the daemon's picture of it with its
+// shapes over it, and sends every edit as a command at a place (the slide,
+// the shapes selected, the text selection: deckapi's Edit), as the
+// desktop and terminal UIs do, so the three show the same deck and share
+// its undo history. A shape's text is edited in place (the daemon's
+// blocks drawn as DOM text over the shape), the notes under the slide.
+// The ribbon is PowerPoint's (Basic and Advanced, Ctrl+Alt+A, remembered
+// for every UI), with the browsers' kept keys given Alt substitutes (9.5).
+//
+// Presenting: F5 shows the daemon's show full screen (the slides as
+// pictures the daemon draws); the presenter view (#presenter/<session>)
+// is a second window or a phone: the notes, the next slide, the timer and
+// big buttons, a remote control; both follow the daemon's show.
+
+import { connect, NotConnectedError, type Status } from "app-client-typescript";
+import {
+	CommandAnimate, CommandBackspace, CommandCut, CommandDelete, CommandEnter, CommandGeometry, CommandLayout, CommandLineBreak, CommandLink,
+	CommandMoveSlide, CommandNewSlide, CommandNudge, CommandPaste, CommandPicture, CommandSection, CommandShape, CommandShapes, CommandSize,
+	CommandTab, CommandTheme, CommandTransition, CommandTransitionAll, CommandType, newPresentations, presentationsStates,
+	ShowBlack, ShowEnd, ShowGoTo, ShowNext, ShowPause, ShowPrev, ShowReset, ShowResume, ShowStart, ShowWhite, Stale, StateEvent, Unsaved,
+} from "./deckapi.ts";
+import type { EditInput, Place, Presentations, Session, Shape, Show, State, Template, View } from "./deckapi.ts";
+import { endOf, placeSelection, render, selectionOf } from "./editor.ts";
+
+const $ = (id: string) => document.getElementById(id) as HTMLElement;
+const stage = $("stage");
+const notesText = $("notesText");
+
+let api: Presentations | undefined;
+let state: State | undefined;
+let templates: Template[] = [];
+let current = ""; // the session shown
+let view: View | undefined;
+let slide = 0; // the slide shown
+let rev = 0;
+let selected: number[] = [];
+let editing: { shape: number; element: HTMLElement } | null = null; // a shape's text being edited
+let link = { text: "connecting…", problem: false };
+let launched = false;
+let made = "";
+let queue: Promise<void> = Promise.resolve();
+let moved = false; // the person put the place anew since the last command
+let tab = "home";
+let backstagePage = "home";
+const dismissedCompat = new Set<string>();
+let mode: "edit" | "show" | "presenter" = "edit";
+let digits = "";
+
+// --- the connection ------------------------------------------------------------
+
+function start(): void {
+	route();
+	renderStatus();
+	const url = `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/clients`;
+	connect({
+		url,
+		name: "web",
+		reconnect: true,
+		onConnected: (connection) => {
+			api ??= newPresentations(connection);
+			if (state && !launched) void showState(state); // the state came first
+		},
+		onStatus: (status) => {
+			link = statusText(status);
+			renderStatus();
+			if (status.phase !== "connected") void daemonStatus();
+		},
+		onReload: async () => {
+			if (!api) return;
+			templates = (await api.Templates()) ?? [];
+		},
+		states: presentationsStates({
+			[StateEvent]: (next, _revision, deleted) => {
+				if (deleted) return;
+				void showState(next);
+			},
+		}),
+	}).catch((error) => toast(String(error)));
+}
+
+// route reads the page's place from its address: #<session> edits it,
+// #show/<session> is its audience's screen, #presenter/<session> its
+// presenter's.
+function route(): void {
+	const hash = location.hash.slice(1);
+	const [kind, id] = hash.split("/");
+	if ((kind === "show" || kind === "presenter") && id) {
+		mode = kind;
+		current = id;
+	} else {
+		mode = "edit";
+		if (hash) current = hash;
+	}
+	document.body.classList.toggle("showing", mode !== "edit");
+}
+
+function statusText(status: Status): { text: string; problem: boolean } {
+	switch (status.phase) {
+		case "connecting":
+			return (status.attempt ?? 0) > 1 ? { text: "can't reach the daemon, retrying…", problem: true } : { text: "connecting…", problem: false };
+		case "waiting":
+			return { text: "can't reach the daemon, retrying", problem: true };
+		case "closed":
+			return { text: "not connected to the daemon", problem: status.error !== undefined };
+	}
+	return { text: "", problem: false };
+}
+
+async function daemonStatus(): Promise<void> {
+	try {
+		const response = await fetch("/daemon", { cache: "no-store" });
+		if (!response.ok) return;
+		const daemon = (await response.json()) as { text: string; problem: boolean };
+		if (daemon.text && link.text !== "") {
+			link = { text: daemon.text, problem: daemon.problem };
+			renderStatus();
+		}
+	} catch {
+		// the web UI itself is away
+	}
+}
+
+function failed(error: unknown): void {
+	toast(error instanceof NotConnectedError ? "not connected to the daemon" : message(error));
+}
+
+function message(error: unknown): string {
+	return error instanceof Error ? error.message : String(error);
+}
+
+// --- the state --------------------------------------------------------------------
+
+function session(): Session | undefined {
+	return state?.sessions?.find((s) => s.id === current);
+}
+
+function running(): Show | undefined {
+	return state?.shows?.find((s) => s.session === current);
+}
+
+async function showState(next: State): Promise<void> {
+	state = next;
+	const sessions = next.sessions ?? [];
+	if (!launched && api) {
+		launched = true;
+		if (mode === "edit") {
+			if (!sessions.some((s) => s.id === current)) current = sessions[0]?.id ?? "";
+			if (!current) {
+				try {
+					current = made = (await api.New({})).id;
+				} catch (error) {
+					failed(error);
+				}
+			}
+		}
+	}
+	if (mode !== "edit") {
+		renderShow();
+		return;
+	}
+	const now = state.sessions ?? [];
+	if (current && current !== made && !now.some((s) => s.id === current)) current = now[0]?.id ?? "";
+	(document.getElementById("advanced") as HTMLInputElement).checked = next.settings.advanced;
+	renderSessions();
+	renderBars();
+	renderTabs();
+	renderRibbon();
+	renderFooter();
+	const s = session();
+	if (s && (!view || view.session !== s.id || s.rev > rev)) {
+		if (view && view.session === s.id && s.rev > rev) staleAll = true; // another UI's change
+		await refreshView();
+	}
+	if (!$("backstage").hidden) renderBackstage();
+	if (!$("show").hidden) renderShow();
+}
+
+// --- pictures ---------------------------------------------------------------------------
+
+const pictures = new Map<string, string>(); // a key's object URL
+let thumbs = new Map<string, { rev: number; url: string }>(); // a slide id's thumbnail
+let staleAll = false;
+
+async function picture(index: number, width: number, building = false, done = 0): Promise<string> {
+	if (!api || !current) return "";
+	const id = view?.slides?.[index]?.id ?? String(index);
+	const key = `${current}/${rev}/${id}/${width}/${building ? done : "all"}`;
+	const cached = pictures.get(key);
+	if (cached) return cached;
+	const result = await api.Picture({ session: current, slide: index, width, building, done });
+	const url = URL.createObjectURL(new Blob([fromBase64(result.data ?? "")], { type: result.type }));
+	if (pictures.size > 40) {
+		for (const [k, u] of pictures) {
+			URL.revokeObjectURL(u);
+			pictures.delete(k);
+			if (pictures.size <= 20) break;
+		}
+	}
+	pictures.set(key, url);
+	return url;
+}
+
+// --- the view -------------------------------------------------------------------------
+
+async function refreshView(): Promise<void> {
+	if (!api || !current) {
+		stage.replaceChildren();
+		$("rail").replaceChildren();
+		return;
+	}
+	try {
+		view = await api.View({ session: current, slide });
+	} catch (error) {
+		failed(error);
+		return;
+	}
+	rev = view.rev;
+	slide = view.slide;
+	if (mode === "edit" && location.hash.slice(1) !== current) history.replaceState(null, "", "#" + current);
+	selected = selected.filter((i) => i < (view?.shapes?.length ?? 0));
+	if (editing && editing.shape >= (view.shapes?.length ?? 0)) editing = null;
+	await renderStage();
+	renderNotes();
+	void renderRail();
+	renderRibbon();
+	renderFooter();
+}
+
+async function renderRail(): Promise<void> {
+	const rail = $("rail");
+	if (!view) return;
+	const slides = view.slides ?? [];
+	if (staleAll) {
+		thumbs = new Map();
+		staleAll = false;
+	}
+	const buttons: HTMLElement[] = [];
+	slides.forEach((info, i) => {
+		if (info.section) {
+			const label = document.createElement("div");
+			label.className = "section";
+			label.textContent = info.section;
+			buttons.push(label);
+		}
+		const button = document.createElement("button");
+		button.className = "thumb" + (info.hidden ? " hidden" : "");
+		button.setAttribute("role", "option");
+		button.setAttribute("aria-current", String(i === slide));
+		button.setAttribute("aria-label", `Slide ${i + 1}${info.title ? ": " + info.title : ""}${info.hidden ? " (hidden)" : ""}`);
+		const n = document.createElement("span");
+		n.className = "n";
+		n.textContent = String(i + 1);
+		const known = thumbs.get(info.id);
+		let img: HTMLElement;
+		if (known) {
+			img = document.createElement("img");
+			(img as HTMLImageElement).src = known.url;
+			(img as HTMLImageElement).alt = "";
+		} else {
+			img = document.createElement("div");
+			img.className = "ph";
+		}
+		button.append(n, img);
+		button.addEventListener("click", () => goTo(i));
+		buttons.push(button);
+	});
+	rail.replaceChildren(...buttons);
+	// the thumbnails missing, and the shown slide's (it may have changed)
+	for (let i = 0; i < slides.length; i++) {
+		const info = slides[i];
+		const known = thumbs.get(info.id);
+		if (known && (i !== slide || known.rev === rev)) continue;
+		try {
+			const url = await picture(i, 260);
+			thumbs.set(info.id, { rev, url });
+			const button = rail.querySelectorAll<HTMLElement>(".thumb")[i];
+			if (!button) continue;
+			const holder = button.querySelector(".ph, img");
+			const img = document.createElement("img");
+			img.src = url;
+			img.alt = "";
+			holder?.replaceWith(img);
+		} catch {
+			break; // the view moved on
+		}
+	}
+}
+
+function goTo(i: number): void {
+	if (!view || i < 0 || i >= (view.slides?.length ?? 0) || i === slide) return;
+	slide = i;
+	selected = [];
+	editing = null;
+	moved = true;
+	void refreshView();
+}
+
+// fitStage sizes the slide to the space it has, at its proportions.
+function fitStage(): number {
+	const wrap = $("stagewrap");
+	if (!view) return 1;
+	const w = Math.max(wrap.clientWidth - 32, 100), h = Math.max(wrap.clientHeight - 32, 60);
+	const scale = Math.min(w / view.width, h / view.height);
+	stage.style.width = `${view.width * scale}px`;
+	stage.style.height = `${view.height * scale}px`;
+	return scale;
+}
+
+async function renderStage(): Promise<void> {
+	if (!view) return;
+	const scale = fitStage();
+	const width = Math.min(Math.round(view.width * scale * (window.devicePixelRatio || 1)), 2560);
+	let url = "";
+	try {
+		url = await picture(slide, width);
+	} catch (error) {
+		failed(error);
+	}
+	const img = document.createElement("img");
+	img.className = "slide";
+	img.src = url;
+	img.alt = view.slides?.[slide]?.title ?? "";
+	img.draggable = false;
+	const nodes: HTMLElement[] = [img];
+	(view.shapes ?? []).forEach((shape, i) => nodes.push(shapeElement(shape, i, scale)));
+	if (editing) {
+		const shape = view.shapes?.[editing.shape];
+		if (shape) nodes.push(editorElement(shape, scale));
+	}
+	stage.replaceChildren(...nodes);
+	if (editing) {
+		editing.element.focus();
+	}
+}
+
+function shapeElement(shape: Shape, i: number, scale: number): HTMLElement {
+	const element = document.createElement("div");
+	element.className = "shape " + shape.kind + (selected.includes(i) ? " selected" : "");
+	position(element, shape, scale);
+	element.setAttribute("aria-label", shape.name);
+	element.title = shape.name;
+	const tag = document.createElement("span");
+	tag.className = "tag";
+	tag.textContent = shape.kind === "slot" ? "placeholder" : shape.animation ? `box · ${shape.animation}` : "box";
+	element.appendChild(tag);
+	element.addEventListener("mousedown", (event) => pressShape(event, i, element, scale));
+	element.addEventListener("dblclick", () => beginEditing(i));
+	return element;
+}
+
+function position(element: HTMLElement, shape: Shape, scale: number): void {
+	element.style.left = `${shape.x * scale}px`;
+	element.style.top = `${shape.y * scale}px`;
+	element.style.width = `${shape.w * scale}px`;
+	element.style.height = `${shape.h * scale}px`;
+	if (shape.rotate) element.style.transform = `rotate(${shape.rotate}deg)`;
+}
+
+// pressShape selects a shape, puts the caret in an already selected
+// placeholder, or drags a box: its new place sent when it is let go.
+function pressShape(event: MouseEvent, i: number, element: HTMLElement, scale: number): void {
+	if (event.button !== 0 || !view) return;
+	event.preventDefault();
+	const shape = view.shapes?.[i];
+	if (!shape) return;
+	if (selected.length === 1 && selected[0] === i && shape.kind === "slot") {
+		beginEditing(i);
+		return;
+	}
+	if (!selected.includes(i) || editing) {
+		selected = event.shiftKey ? [...selected, i] : [i];
+		editing = null;
+		moved = true;
+		void renderStage();
+		renderRibbon();
+	}
+	if (shape.kind === "slot") return;
+	const x0 = event.clientX, y0 = event.clientY;
+	let dx = 0, dy = 0;
+	const move = (e: MouseEvent) => {
+		dx = e.clientX - x0;
+		dy = e.clientY - y0;
+		const live = stage.querySelectorAll<HTMLElement>(".shape")[i];
+		if (live) live.style.translate = `${dx}px ${dy}px`;
+	};
+	const up = () => {
+		window.removeEventListener("mousemove", move);
+		window.removeEventListener("mouseup", up);
+		if (Math.abs(dx) < 2 && Math.abs(dy) < 2) return;
+		const pt = (v: number) => `${Math.round(v * 100) / 100}pt`;
+		edit(CommandGeometry, { boxes: [{ ref: shape.ref, x: pt(shape.x + dx / scale), y: pt(shape.y + dy / scale), w: pt(shape.w), h: pt(shape.h), rotate: shape.rotate ? String(shape.rotate) : "" }] });
+	};
+	window.addEventListener("mousemove", move);
+	window.addEventListener("mouseup", up);
+	void element;
+}
+
+// --- editing text ------------------------------------------------------------------------
+
+function beginEditing(i: number): void {
+	const shape = view?.shapes?.[i];
+	if (!shape || !shape.text.c) {
+		toast("This shape has no text to edit");
+		return;
+	}
+	selected = [i];
+	moved = true;
+	editing = { shape: i, element: document.createElement("div") };
+	void renderStage().then(() => {
+		if (editing && view) placeSelection(editing.element, endOf(shape.text.c ?? "", view.shapes?.[i]?.text.blocks));
+	});
+	renderRibbon();
+}
+
+function stopEditing(): void {
+	if (!editing) return;
+	editing = null;
+	moved = true;
+	void renderStage();
+	renderRibbon();
+}
+
+function editorElement(shape: Shape, scale: number): HTMLElement {
+	const element = editing!.element;
+	element.className = "edit";
+	element.contentEditable = "true";
+	element.spellcheck = false;
+	element.setAttribute("role", "textbox");
+	element.setAttribute("aria-multiline", "true");
+	element.setAttribute("aria-label", shape.name);
+	position(element, shape, scale);
+	element.style.fontSize = `${Math.max(18 * scale, 10)}px`;
+	render(element, shape.text.c ?? "", shape.text.blocks);
+	wireText(element, () => ({ slide, shapes: [editing?.shape ?? 0], text: true, selection: selectionOf(element) ?? endOf(shape.text.c ?? "", shape.text.blocks) }));
+	return element;
+}
+
+function renderNotes(): void {
+	const c = view?.notes.c ?? "";
+	const blocks = view?.notes.blocks;
+	const empty = !blocks || blocks.length === 0 || blocks.every((b) => !b.runs || b.runs.length === 0);
+	notesText.classList.toggle("empty", empty && document.activeElement !== notesText);
+	if (document.activeElement === notesText && notesWired) {
+		const at = selectionOf(notesText);
+		render(notesText, c, blocks);
+		if (at) placeSelection(notesText, at);
+		return;
+	}
+	render(notesText, c, blocks);
+}
+
+let notesWired = false;
+function wireNotes(): void {
+	if (notesWired) return;
+	notesWired = true;
+	notesText.addEventListener("focus", () => {
+		notesText.classList.remove("empty");
+		editing = null;
+		selected = [];
+		moved = true;
+	});
+	wireText(notesText, () => ({ slide, notes: true, selection: selectionOf(notesText) ?? endOf(view?.notes.c ?? "", view?.notes.blocks) }));
+}
+
+// wireText sends what is typed in an element as commands at its place.
+function wireText(element: HTMLElement, place: () => Place): void {
+	if (element.dataset.wired) return;
+	element.dataset.wired = "1";
+	let composing: Place | null = null;
+	element.addEventListener("beforeinput", (event) => {
+		const input = event as InputEvent;
+		const text = input.data ?? input.dataTransfer?.getData("text/plain") ?? "";
+		const send = (command: string, extra: Partial<EditInput> = {}) => {
+			event.preventDefault();
+			edit(command, extra, place());
+		};
+		switch (input.inputType) {
+			case "insertCompositionText":
+				return;
+			case "insertText":
+			case "insertReplacementText":
+				if (text) send(CommandType, { text });
+				else event.preventDefault();
+				return;
+			case "insertParagraph":
+				return send(CommandEnter);
+			case "insertLineBreak":
+				return send(CommandLineBreak);
+			case "deleteContentBackward":
+			case "deleteWordBackward":
+			case "deleteSoftLineBackward":
+				return send(CommandBackspace);
+			case "deleteContentForward":
+			case "deleteWordForward":
+				return send(CommandDelete);
+			case "deleteByCut":
+				return send(CommandCut);
+			case "insertFromPaste":
+				if (text) send(CommandPaste, { text });
+				else event.preventDefault();
+				return;
+			case "historyUndo":
+				event.preventDefault();
+				return undoRedo(true);
+			case "historyRedo":
+				event.preventDefault();
+				return undoRedo(false);
+			case "formatBold":
+				return send("home.bold");
+			case "formatItalic":
+				return send("home.italic");
+			case "formatUnderline":
+				return send("home.underline");
+		}
+		event.preventDefault();
+	});
+	element.addEventListener("compositionstart", () => {
+		composing = place();
+	});
+	element.addEventListener("compositionend", (event) => {
+		const at = composing;
+		composing = null;
+		const text = (event as CompositionEvent).data;
+		if (text) edit(CommandType, { text }, at);
+		else void refreshView();
+	});
+	element.addEventListener("cut", (event) => {
+		const text = window.getSelection()?.toString() ?? "";
+		event.clipboardData?.setData("text/plain", text);
+		event.preventDefault();
+		if (text) edit(CommandCut, {}, place());
+	});
+	element.addEventListener("drop", (event) => event.preventDefault());
+	element.addEventListener("keydown", (event) => {
+		if (event.key === "Tab" && !event.ctrlKey && !event.altKey && !event.shiftKey) {
+			event.preventDefault();
+			edit(CommandTab, {}, place());
+		}
+		if (event.key === "Escape" && element !== notesText) {
+			event.preventDefault();
+			event.stopPropagation();
+			stopEditing();
+		}
+	});
+	element.addEventListener("mouseup", () => {
+		moved = true;
+	});
+}
+
+// --- commands -------------------------------------------------------------------------
+
+function currentPlace(): Place {
+	if (editing) {
+		const shape = view?.shapes?.[editing.shape];
+		return { slide, shapes: [editing.shape], text: true, selection: selectionOf(editing.element) ?? endOf(shape?.text.c ?? "", shape?.text.blocks) };
+	}
+	if (document.activeElement === notesText) {
+		return { slide, notes: true, selection: selectionOf(notesText) ?? endOf(view?.notes.c ?? "", view?.notes.blocks) };
+	}
+	return { slide, shapes: selected, selection: { anchor: { c: "", at: 0 }, head: { c: "", at: 0 } } };
+}
+
+// edit sends a command at a place (the page's own by default), after the
+// commands before it, then draws the slide again where the daemon's editor
+// is now.
+function edit(command: string, extra: Partial<EditInput> = {}, at?: Place | null): void {
+	const place = at ?? currentPlace();
+	queue = queue.then(() => send(command, extra, place, true)).catch(failed);
+}
+
+async function send(command: string, extra: Partial<EditInput>, place: Place, retry: boolean): Promise<void> {
+	if (!api || !current) return;
+	const input: EditInput = { session: current, rev, place, reselect: moved, command, ...extra };
+	moved = false;
+	try {
+		const result = await api.Edit(input);
+		rev = result.rev;
+		const before = view?.slides?.map((s) => s.id).join(",");
+		slide = result.place.slide;
+		selected = result.place.shapes ?? [];
+		const wasNotes = !!place.notes;
+		if (result.place.text && selected.length === 1) {
+			if (!editing || editing.shape !== selected[0]) editing = { shape: selected[0], element: document.createElement("div") };
+		} else {
+			editing = null;
+		}
+		view = await api.View({ session: current, slide });
+		if (view.slides?.map((s) => s.id).join(",") !== before) staleAll = true;
+		await renderStage();
+		if (editing) placeSelection(editing.element, result.place.selection);
+		if (wasNotes || result.place.notes) {
+			notesText.focus();
+			render(notesText, view.notes.c ?? "", view.notes.blocks);
+			placeSelection(notesText, result.place.selection);
+		} else {
+			renderNotes();
+		}
+		void renderRail();
+		renderRibbon();
+		renderFooter();
+	} catch (error) {
+		if (retry && message(error).startsWith(Stale)) {
+			await refreshView();
+			return send(command, extra, place, false);
+		}
+		throw error;
+	}
+}
+
+function undoRedo(undo: boolean): void {
+	queue = queue.then(async () => {
+		if (!api || !current) return;
+		if (undo) await api.Undo({ session: current });
+		else await api.Redo({ session: current });
+		editing = null;
+		staleAll = true;
+		await refreshView();
+	}).catch(failed);
+}
+
+// --- keys -----------------------------------------------------------------------------
+
+function keyName(event: KeyboardEvent): string {
+	let key = event.key.toLowerCase();
+	if (key === " ") key = "space";
+	if (key === "+") key = "=";
+	if (event.code.startsWith("Digit")) key = event.code.slice(5);
+	const parts: string[] = [];
+	if (event.ctrlKey || event.metaKey) parts.push("ctrl");
+	if (event.altKey) parts.push("alt");
+	if (event.shiftKey && key.length > 1 || event.shiftKey && (event.ctrlKey || event.altKey)) parts.push("shift");
+	parts.push(key);
+	return parts.join("+");
+}
+
+// keys are the editor's shortcuts (9.1, 9.4, with 9.5's substitutes).
+const keys: Record<string, () => void> = {
+	"ctrl+b": () => edit("home.bold"),
+	"ctrl+i": () => edit("home.italic"),
+	"ctrl+u": () => edit("home.underline"),
+	"ctrl+e": () => edit("home.align.center"),
+	"ctrl+l": () => edit("home.align.left"),
+	"ctrl+r": () => edit("home.align.right"),
+	"ctrl+shift+l": () => edit("home.bullets"),
+	"ctrl+z": () => undoRedo(true),
+	"ctrl+y": () => undoRedo(false),
+	"ctrl+shift+z": () => undoRedo(false),
+	"ctrl+m": () => edit(CommandNewSlide),
+	"ctrl+d": () => edit("home.duplicate"),
+	"ctrl+k": () => insertLink(),
+	"ctrl+s": () => save(),
+	"f12": () => saveAs(),
+	"ctrl+o": () => showBackstage("open"),
+	"alt+n": () => newDeck(""),
+	"alt+w": () => closeDeck(),
+	"ctrl+p": () => printPDF(0, false),
+	"ctrl+alt+a": () => setAdvanced(!state?.settings.advanced),
+	"alt+f": () => showBackstage("home"),
+	"alt+q": () => search(),
+	"f5": () => present(-1),
+	"shift+f5": () => present(slide),
+	"alt+f5": () => openPresenter(),
+	"pagedown": () => goTo(slide + 1),
+	"pageup": () => goTo(slide - 1),
+};
+
+document.addEventListener("keydown", (event) => {
+	const name = keyName(event);
+	if (mode !== "edit" || !$("show").hidden) {
+		showKeys(event, name);
+		return;
+	}
+	if (!$("backstage").hidden) {
+		if (name === "escape") hideBackstage();
+		return;
+	}
+	const inText = !!editing || document.activeElement === notesText;
+	const run = keys[name];
+	if (run) {
+		event.preventDefault();
+		run();
+		return;
+	}
+	if (inText) return; // the text's own keys
+	const target = event.target as HTMLElement;
+	if (target.closest("input, select, textarea")) return;
+	const step = event.ctrlKey ? 1 : 6;
+	switch (name) {
+		case "arrowleft": case "arrowright": case "arrowup": case "arrowdown":
+		case "ctrl+arrowleft": case "ctrl+arrowright": case "ctrl+arrowup": case "ctrl+arrowdown":
+			if (selected.length > 0) {
+				event.preventDefault();
+				const dx = name.endsWith("left") ? -step : name.endsWith("right") ? step : 0;
+				const dy = name.endsWith("up") ? -step : name.endsWith("down") ? step : 0;
+				edit(CommandNudge, { x: dx, y: dy });
+			} else if (name === "ctrl+arrowup" || name === "ctrl+arrowdown") {
+				event.preventDefault();
+				edit(CommandMoveSlide, { by: name === "ctrl+arrowup" ? -1 : 1 });
+			} else if (name === "arrowup" || name === "arrowleft") {
+				goTo(slide - 1);
+			} else {
+				goTo(slide + 1);
+			}
+			return;
+		case "delete":
+		case "backspace":
+			if (selected.length > 0) {
+				event.preventDefault();
+				edit(CommandShapes);
+			}
+			return;
+		case "tab":
+		case "shift+tab": {
+			event.preventDefault();
+			const n = view?.shapes?.length ?? 0;
+			if (n === 0) return;
+			const at = selected[0] ?? -1;
+			selected = [((name === "tab" ? at + 1 : at - 1) + n) % n];
+			moved = true;
+			void renderStage();
+			renderRibbon();
+			return;
+		}
+		case "enter":
+		case "f2":
+			if (selected.length === 1) {
+				event.preventDefault();
+				beginEditing(selected[0]);
+			}
+			return;
+		case "escape":
+			if (selected.length > 0) {
+				selected = [];
+				moved = true;
+				void renderStage();
+				renderRibbon();
+			}
+			return;
+	}
+	if (event.key.length === 1 && !event.ctrlKey && !event.altKey && !event.metaKey && selected.length === 1) {
+		// typing on a selected shape types into it, as PowerPoint does
+		event.preventDefault();
+		const i = selected[0];
+		edit(CommandType, { text: event.key }, { slide, shapes: [i], selection: { anchor: { c: "", at: 0 }, head: { c: "", at: 0 } } });
+	}
+});
+
+window.addEventListener("resize", () => {
+	if (mode === "edit" && view) void renderStage();
+	if (!$("show").hidden || mode !== "edit") renderShow();
+});
+
+// --- the ribbon ---------------------------------------------------------------------------
+
+interface Item {
+	id: string;
+	label: string;
+	title?: string;
+	class?: string;
+	basic?: boolean;
+	swatch?: string[];
+	run: () => void;
+	checked?: () => boolean;
+	enabled?: () => boolean;
+	choices?: { value: string; label: string }[]; // a drop-down
+}
+
+const layouts: [string, string][] = [["title", "Title Slide"], ["title-content", "Title and Content"], ["two-content", "Two Content"],
+	["section-header", "Section Header"], ["title-only", "Title Only"], ["blank", "Blank"]];
+const shapes: [string, string][] = [["rect", "Rectangle"], ["rounded-rect", "Rounded rectangle"], ["ellipse", "Oval"], ["triangle", "Triangle"],
+	["arrow", "Arrow"], ["chevron", "Chevron"], ["star", "Star"], ["callout", "Callout"]];
+const transitions = ["none", "fade", "push", "wipe", "split", "reveal", "cover", "zoom"];
+const effects = ["none", "appear", "fade", "fly-in", "zoom", "wipe"];
+
+function title(s: string): string {
+	return s.charAt(0).toUpperCase() + s.slice(1).replace("-", " ");
+}
+
+function groups(): Item[][] {
+	const has = () => !!current && !!view;
+	const textHere = () => !!editing || document.activeElement === notesText || selected.length === 1;
+	const mark = (id: string, label: string, t: string, cls: string, basic = true): Item =>
+		({ id, label, title: t, class: cls, basic, run: () => edit(id), enabled: textHere });
+	const plain = (id: string, label: string, t?: string, basic = true): Item => ({ id, label, title: t, basic, run: () => edit(id), enabled: textHere });
+	const box = () => selected.length === 1 && view?.shapes?.[selected[0]]?.kind !== "slot";
+	const info = () => view?.slides?.[slide];
+	switch (tab) {
+		case "home":
+			return [
+				[{ id: "home.paste", label: "Paste", title: "Paste (Ctrl+V)", basic: true, run: () => toast("Paste with Ctrl+V: browsers keep the clipboard to the keyboard") }],
+				[{ id: "home.newslide", label: "New slide", title: "New slide (Ctrl+M)", basic: true, run: () => edit(CommandNewSlide), enabled: has },
+					{ id: "newslide", label: "New slide…", basic: true, run: () => undefined, enabled: has, choices: layouts.map(([value, label]) => ({ value, label })) },
+					{ id: "layout", label: "Layout…", basic: true, run: () => undefined, enabled: has, choices: layouts.map(([value, label]) => ({ value, label })) },
+					{ id: "home.duplicate", label: "Duplicate", title: "Duplicate slide (Ctrl+D)", basic: true, run: () => edit("home.duplicate"), enabled: has },
+					{ id: "home.deleteslide", label: "Delete slide", run: () => edit("home.deleteslide"), enabled: () => (view?.slides?.length ?? 0) > 1 },
+					{ id: "home.section", label: "Section", run: section, enabled: has }],
+				[mark("home.bold", "B", "Bold (Ctrl+B)", "b"), mark("home.italic", "I", "Italic (Ctrl+I)", "i"), mark("home.underline", "U", "Underline (Ctrl+U)", "u"),
+					mark("home.strike", "S", "Strikethrough", "s", false), mark("home.subscript", "x₂", "Subscript", "", false), mark("home.superscript", "x²", "Superscript", "", false)],
+				[plain("home.bullets", "Bullets", "Bullets (Ctrl+Shift+L)"), plain("home.numbering", "Numbering"),
+					plain("home.align.left", "Left", "Align left (Ctrl+L)"), plain("home.align.center", "Center", "Center (Ctrl+E)"),
+					plain("home.align.right", "Right", "Align right (Ctrl+R)"), plain("home.align.justify", "Justify", undefined, false)],
+				[{ id: "shape", label: "Shapes…", basic: true, run: () => undefined, enabled: has, choices: shapes.map(([value, label]) => ({ value, label })) },
+					{ id: "arrange.front", label: "To front", basic: true, run: () => edit("arrange.front"), enabled: box },
+					{ id: "arrange.forward", label: "Forward", run: () => edit("arrange.forward"), enabled: box },
+					{ id: "arrange.backward", label: "Backward", run: () => edit("arrange.backward"), enabled: box },
+					{ id: "arrange.back", label: "To back", basic: true, run: () => edit("arrange.back"), enabled: box }],
+			];
+		case "insert":
+			return [
+				[{ id: "home.newslide", label: "New slide", basic: true, run: () => edit(CommandNewSlide), enabled: has }],
+				[{ id: "insert.picture", label: "Picture", basic: true, run: () => $("picture").click(), enabled: has }],
+				[{ id: "insert.textbox", label: "Text box", basic: true, run: () => edit("insert.textbox"), enabled: has },
+					{ id: "shape", label: "Shapes…", basic: true, run: () => undefined, enabled: has, choices: shapes.map(([value, label]) => ({ value, label })) }],
+				[{ id: "insert.link", label: "Link", title: "Link (Ctrl+K)", basic: true, run: insertLink, enabled: () => !!editing }],
+			];
+		case "design":
+			return [
+				templates.map((t) => ({ id: "theme." + t.id, label: t.title, title: t.description, basic: true, swatch: t.colors ?? [],
+					run: () => edit(CommandTheme, { text: t.id }), checked: () => view?.theme === t.id, enabled: has })),
+				[{ id: "size.16:9", label: "16:9", title: "Widescreen", basic: true, run: () => edit(CommandSize, { text: "16:9" }), checked: () => view?.slideSize === "16:9", enabled: has },
+					{ id: "size.4:3", label: "4:3", title: "Standard", basic: true, run: () => edit(CommandSize, { text: "4:3" }), checked: () => view?.slideSize === "4:3", enabled: has }],
+			];
+		case "transitions":
+			return [
+				transitions.map((t) => ({ id: "transition." + t, label: title(t), run: () => edit(CommandTransition, { text: t }),
+					checked: () => (info()?.transition || "none") === t, enabled: has })),
+				[{ id: "transitions.applyall", label: "Apply to all", run: () => edit(CommandTransitionAll, { text: info()?.transition || "none" }), enabled: has }],
+			];
+		case "animations":
+			return [effects.map((e) => ({ id: "animate." + e, label: title(e), run: () => edit(CommandAnimate, { text: e }),
+				checked: () => box() && (view?.shapes?.[selected[0]]?.animation || "none") === e, enabled: () => box() && !editing }))];
+		case "slideshow":
+			return [
+				[{ id: "slideshow.frombeginning", label: "From beginning", title: "From beginning (F5)", basic: true, run: () => present(-1), enabled: has },
+					{ id: "slideshow.fromcurrent", label: "From current", title: "From current slide (Shift+F5)", basic: true, run: () => present(slide), enabled: has }],
+				[{ id: "slideshow.presenter", label: "Presenter view", title: "Presenter view in a new window, or on a phone (Alt+F5)", basic: true, run: openPresenter, enabled: has },
+					{ id: "slideshow.hide", label: "Hide slide", basic: true, run: () => edit("slideshow.hide"), checked: () => !!info()?.hidden, enabled: has }],
+			];
+	}
+	return [];
+}
+
+function renderTabs(): void {
+	const advanced = !!state?.settings.advanced;
+	for (const button of document.querySelectorAll<HTMLElement>("nav.tabs [data-tab]")) {
+		button.hidden = button.dataset.advanced === "true" && !advanced;
+		button.setAttribute("aria-selected", String(button.dataset.tab === tab));
+	}
+	if (!advanced && (tab === "transitions" || tab === "animations")) tab = "home";
+}
+
+function renderRibbon(): void {
+	const ribbon = $("ribbon");
+	const advanced = !!state?.settings.advanced;
+	ribbon.replaceChildren();
+	for (const group of groups()) {
+		const items = group.filter((item) => advanced || item.basic);
+		if (items.length === 0) continue;
+		const element = document.createElement("div");
+		element.className = "group";
+		for (const item of items) {
+			if (item.choices) {
+				const select = document.createElement("select");
+				select.setAttribute("aria-label", item.label);
+				const first = document.createElement("option");
+				first.textContent = item.label;
+				first.value = "";
+				select.appendChild(first);
+				for (const choice of item.choices) {
+					const option = document.createElement("option");
+					option.value = choice.value;
+					option.textContent = choice.label;
+					select.appendChild(option);
+				}
+				select.disabled = item.enabled ? !item.enabled() : !current;
+				select.addEventListener("change", () => {
+					const value = select.value;
+					select.value = "";
+					if (!value) return;
+					if (item.id === "newslide") edit(CommandNewSlide, { text: value });
+					else if (item.id === "layout") edit(CommandLayout, { text: value });
+					else if (item.id === "shape") edit(CommandShape, { text: value });
+				});
+				element.appendChild(select);
+				continue;
+			}
+			const button = document.createElement("button");
+			if (item.swatch && item.swatch.length > 0) {
+				for (const color of item.swatch.slice(0, 3)) {
+					const swatch = document.createElement("span");
+					swatch.className = "swatch";
+					swatch.style.background = color;
+					button.appendChild(swatch);
+				}
+			}
+			button.appendChild(document.createTextNode(item.label));
+			button.title = item.title ?? item.label;
+			if (item.class) button.className = item.class;
+			if (item.checked) button.setAttribute("aria-pressed", String(item.checked()));
+			button.disabled = item.enabled ? !item.enabled() : !current;
+			button.addEventListener("mousedown", (event) => event.preventDefault()); // the text keeps its selection
+			button.addEventListener("click", () => item.run());
+			element.appendChild(button);
+		}
+		ribbon.appendChild(element);
+	}
+	renderTabs();
+}
+
+for (const button of document.querySelectorAll<HTMLElement>("nav.tabs [data-tab]")) {
+	button.addEventListener("click", () => {
+		tab = button.dataset.tab ?? "home";
+		renderRibbon();
+	});
+}
+$("file-tab").addEventListener("click", () => showBackstage("home"));
+$("advanced").addEventListener("change", (event) => setAdvanced((event.target as HTMLInputElement).checked));
+$("present").addEventListener("click", () => present(-1));
+
+function setAdvanced(on: boolean): void {
+	if (!api || !state) return;
+	const settings = { ...state.settings, advanced: on };
+	state.settings = settings;
+	renderRibbon();
+	api.SetSettings(settings).catch(failed);
+}
+
+// --- bars, sessions, footer ----------------------------------------------------------------
+
+function renderSessions(): void {
+	const select = $("sessions") as HTMLSelectElement;
+	select.replaceChildren();
+	for (const s of state?.sessions ?? []) {
+		const option = document.createElement("option");
+		option.value = s.id;
+		option.textContent = (s.dirty ? "• " : "") + s.title;
+		select.appendChild(option);
+	}
+	select.value = current;
+	const s = session();
+	$("title").textContent = s ? s.title + (s.imported ? ` (imported from .${s.imported})` : "") : "No presentation";
+	$("saved").textContent = s ? (s.dirty ? "Unsaved changes" : s.path ? "Saved" : "") : "";
+	document.title = (s?.title ?? "Present") + " - Present";
+}
+
+$("sessions").addEventListener("change", (event) => {
+	current = (event.target as HTMLSelectElement).value;
+	slide = 0;
+	selected = [];
+	editing = null;
+	staleAll = true;
+	void refreshView().then(() => {
+		renderSessions();
+		renderBars();
+	});
+});
+
+function renderBars(): void {
+	const bars = $("bars");
+	bars.replaceChildren();
+	const s = session();
+	const bar = (text: string, ...buttons: [string, () => void][]) => {
+		const element = document.createElement("div");
+		element.className = "bar";
+		const label = document.createElement("span");
+		label.textContent = text;
+		element.appendChild(label);
+		const grow = document.createElement("span");
+		grow.className = "grow";
+		element.appendChild(grow);
+		for (const [t, run] of buttons) {
+			const button = document.createElement("button");
+			button.textContent = t;
+			button.addEventListener("click", run);
+			element.appendChild(button);
+		}
+		bars.appendChild(element);
+	};
+	if (s && s.compat && s.compat.length > 0 && !dismissedCompat.has(s.id)) {
+		const lines = s.compat;
+		bar(`This file holds what can't be saved back exactly: ${lines[0]}${lines.length > 1 ? ` (and ${lines.length - 1} more)` : ""}.`,
+			["Details", () => window.alert("Saving keeps the file's format. What it holds that can't be edited or written exactly:\n\n- " + lines.join("\n- "))],
+			["Dismiss", () => { dismissedCompat.add(s.id); renderBars(); }]);
+	}
+	if (s?.notice) bar(s.notice);
+	for (const r of state?.recovered ?? []) {
+		bar(`Recovered: ${r.title} had changes that were not saved when the app stopped.`,
+			["Open", () => recover(r.id, false)], ["Discard", () => recover(r.id, true)]);
+	}
+	const show = running();
+	if (show && $("show").hidden) {
+		bar(`A slide show of this presentation is running (slide ${show.number} of ${show.total}).`,
+			["Show it here", () => enterShow()], ["Presenter view", openPresenter], ["End it", () => step(ShowEnd)]);
+	}
+	if (state && !state.settings.welcomed) {
+		bar("This is the simple view. Turn on Advanced (top right) for transitions and animations. F5 presents.", ["Got it", () => {
+			if (!api || !state) return;
+			api.SetSettings({ ...state.settings, welcomed: true }).catch(failed);
+		}]);
+	}
+}
+
+function renderFooter(): void {
+	const s = session();
+	const info = view?.slides?.[slide];
+	$("where").textContent = view ? `Slide ${slide + 1} of ${view.slides?.length ?? 0}${info?.hidden ? " (hidden)" : ""}` : "";
+	$("layoutName").textContent = layouts.find(([id]) => id === info?.layout)?.[1] ?? info?.layout ?? "";
+	const format = state?.formats?.find((f) => f.id === s?.format);
+	$("format").textContent = format ? `${format.name} (${format.ext})` : "";
+	renderStatus();
+}
+
+function renderStatus(): void {
+	const status = $("status");
+	status.classList.toggle("problem", link.problem);
+	status.textContent = link.text || (state && state.clients > 1 ? `${state.clients} UIs open` : "");
+}
+
+let toastTimer = 0;
+function toast(text: string): void {
+	const element = $("toast");
+	element.textContent = text;
+	element.classList.add("shown");
+	clearTimeout(toastTimer);
+	toastTimer = window.setTimeout(() => element.classList.remove("shown"), 4000);
+}
+
+// --- actions -------------------------------------------------------------------------------
+
+function newDeck(template: string): void {
+	if (!api) return;
+	api.New({ template }).then((s) => {
+		current = s.id;
+		slide = 0;
+		selected = [];
+		editing = null;
+		hideBackstage();
+		return refreshView();
+	}).catch(failed);
+}
+
+function save(): void {
+	queue = queue.then(async () => {
+		if (!api || !current) return;
+		const result = await api.Save({ session: current });
+		if (result.needsSaveAs) saveAs();
+		else toast("Saved " + baseName(result.path ?? ""));
+	}).catch(failed);
+}
+
+function baseName(path: string): string {
+	return path.split(/[\\/]/).pop() ?? path;
+}
+
+function saveAs(path?: string, confirm = false): void {
+	const s = session();
+	if (!api || !s) return;
+	const suggested = path ?? (s.path || s.title);
+	const name = path ?? window.prompt("Save As: the file's path on the daemon's machine (its extension picks the format: .xdeck .pptx .odp)", suggested.includes(".") ? suggested : suggested + ".xdeck");
+	if (!name) return;
+	queue = queue.then(async () => {
+		if (!api) return;
+		const result = await api.SaveAs({ session: s.id, path: name, confirm });
+		if (result.saved) {
+			toast("Saved " + baseName(result.path ?? name));
+			return;
+		}
+		if (result.lost && result.lost.length > 0) {
+			const ok = window.confirm(`This format can't hold some of the presentation:\n\n- ${result.lost.join("\n- ")}\n\nOK saves in it anyway; Cancel keeps the Presentation format (.xdeck).`);
+			saveAs(ok ? result.path ?? name : (result.path ?? name).replace(/\.[^./\\]+$/, "") + ".xdeck", true);
+		}
+	}).catch(failed);
+}
+
+// download saves a copy to the person's machine: a format, PDF (handouts,
+// notes pages) or the shown slide's picture.
+function download(format: string, handouts = 0, notes = false): void {
+	const s = session();
+	if (!api || !s) return;
+	queue = queue.then(async () => {
+		if (!api) return;
+		const result = await api.Export({ session: s.id, format, handouts, notes, slide });
+		const type = format === "pdf" ? "application/pdf" : format === "png" ? "image/png" : format === "svg" ? "image/svg+xml" : "application/octet-stream";
+		const url = URL.createObjectURL(new Blob([fromBase64(result.data ?? "")], { type }));
+		const a = document.createElement("a");
+		a.href = url;
+		a.download = result.name;
+		document.body.appendChild(a);
+		a.click();
+		a.remove();
+		setTimeout(() => URL.revokeObjectURL(url), 30000);
+	}).catch(failed);
+}
+
+// printPDF opens the deck's PDF (slides, handouts, notes pages) in a new
+// tab, whose viewer prints it.
+function printPDF(handouts: number, notes: boolean): void {
+	const s = session();
+	if (!api || !s) return;
+	const opened = window.open("", "_blank");
+	queue = queue.then(async () => {
+		if (!api) return;
+		const result = await api.Export({ session: s.id, format: "pdf", handouts, notes });
+		const url = URL.createObjectURL(new Blob([fromBase64(result.data ?? "")], { type: "application/pdf" }));
+		if (opened) opened.location.href = url;
+		else window.open(url, "_blank");
+	}).catch(failed);
+}
+
+function fromBase64(text: string): Uint8Array<ArrayBuffer> {
+	const binary = atob(text);
+	const out = new Uint8Array(binary.length);
+	for (let i = 0; i < binary.length; i++) out[i] = binary.charCodeAt(i);
+	return out;
+}
+
+function toBase64(data: Uint8Array): string {
+	let binary = "";
+	for (let i = 0; i < data.length; i += 0x8000) binary += String.fromCharCode(...data.subarray(i, i + 0x8000));
+	return btoa(binary);
+}
+
+function closeDeck(): void {
+	const s = session();
+	if (!api || !s) return;
+	let discard = false;
+	if (s.dirty) {
+		if (!window.confirm(`“${s.title}” has changes that are not saved. Close it without saving?`)) return;
+		discard = true;
+	}
+	queue = queue.then(async () => {
+		if (!api) return;
+		try {
+			const next = await api.Close({ session: s.id, discard });
+			current = next.sessions?.[0]?.id ?? "";
+			slide = 0;
+			staleAll = true;
+			await refreshView();
+		} catch (error) {
+			if (message(error).startsWith(Unsaved)) toast("Save it first, or close without saving");
+			else throw error;
+		}
+	}).catch(failed);
+}
+
+function recover(id: string, discard: boolean): void {
+	if (!api) return;
+	api.Recover({ id, discard }).then((next) => {
+		if (!discard && next.sessions?.length) current = next.sessions[next.sessions.length - 1].id;
+		return refreshView();
+	}).catch(failed);
+}
+
+function insertLink(): void {
+	if (!editing) {
+		toast("Select the text to link first");
+		return;
+	}
+	const place = currentPlace();
+	const address = window.prompt("Link address", "https://");
+	if (address && address.trim() !== "https://") edit(CommandLink, { text: address.trim() }, place);
+}
+
+function section(): void {
+	const name = window.prompt("The section starting at this slide (empty: none)", view?.slides?.[slide]?.section ?? "");
+	if (name !== null) edit(CommandSection, { text: name.trim() });
+}
+
+$("picture").addEventListener("change", async (event) => {
+	const input = event.target as HTMLInputElement;
+	const file = input.files?.[0];
+	input.value = "";
+	if (!file) return;
+	const data = toBase64(new Uint8Array(await file.arrayBuffer()));
+	edit(CommandPicture, { data, name: file.name, text: file.name.replace(/\.[^.]+$/, "") });
+});
+
+$("upload").addEventListener("change", async (event) => {
+	const input = event.target as HTMLInputElement;
+	const file = input.files?.[0];
+	input.value = "";
+	if (!file || !api) return;
+	try {
+		const s = await api.Open({ name: file.name, data: toBase64(new Uint8Array(await file.arrayBuffer())) });
+		current = s.id;
+		slide = 0;
+		hideBackstage();
+		await refreshView();
+	} catch (error) {
+		failed(error);
+	}
+});
+
+// search is the command search (Alt+Q): a command by its name.
+function search(): void {
+	const names: Record<string, () => void> = {
+		"new slide": () => edit(CommandNewSlide), "duplicate slide": () => edit("home.duplicate"), "delete slide": () => edit("home.deleteslide"),
+		"bold": () => edit("home.bold"), "italic": () => edit("home.italic"), "underline": () => edit("home.underline"),
+		"bullets": () => edit("home.bullets"), "numbering": () => edit("home.numbering"), "text box": () => edit("insert.textbox"),
+		"picture": () => $("picture").click(), "link": insertLink, "section": section, "hide slide": () => edit("slideshow.hide"),
+		"present": () => present(-1), "present from current slide": () => present(slide), "presenter view": openPresenter,
+		"save": save, "save as": () => saveAs(), "export pdf": () => download("pdf"), "handouts": () => download("pdf", 3),
+		"notes pages": () => download("pdf", 0, true), "export picture": () => download("png"), "print": () => printPDF(0, false),
+		"new": () => newDeck(""), "open": () => showBackstage("open"), "close": closeDeck,
+		"advanced": () => setAdvanced(!state?.settings.advanced), "undo": () => undoRedo(true), "redo": () => undoRedo(false),
+	};
+	for (const t of templates) names["theme " + t.title.toLowerCase()] = () => edit(CommandTheme, { text: t.id });
+	const asked = window.prompt("Search for a command:\n" + Object.keys(names).join(", "), "");
+	if (!asked) return;
+	const q = asked.trim().toLowerCase();
+	const key = Object.keys(names).find((name) => name === q) ?? Object.keys(names).find((name) => name.startsWith(q)) ??
+		Object.keys(names).find((name) => name.includes(q));
+	if (key) names[key]();
+	else toast(`No command called “${asked}”`);
+}
+
+// --- the backstage (File) ------------------------------------------------------------------------
+
+function showBackstage(pageID: string): void {
+	backstagePage = pageID;
+	$("backstage").hidden = false;
+	renderBackstage();
+}
+
+function hideBackstage(): void {
+	$("backstage").hidden = true;
+}
+
+function renderBackstage(): void {
+	const backstage = $("backstage");
+	backstage.replaceChildren();
+	const side = document.createElement("div");
+	side.className = "side";
+	const entry = (id: string, label: string, run?: () => void) => {
+		const button = document.createElement("button");
+		button.textContent = label;
+		button.setAttribute("aria-selected", String(id === backstagePage));
+		button.addEventListener("click", run ?? (() => showBackstage(id)));
+		side.appendChild(button);
+	};
+	const back = document.createElement("button");
+	back.className = "back";
+	back.textContent = "← Present";
+	back.addEventListener("click", hideBackstage);
+	side.appendChild(back);
+	entry("home", "Home");
+	entry("new", "New");
+	entry("open", "Open");
+	side.appendChild(document.createElement("hr"));
+	entry("info", "Info");
+	entry("save", "Save", () => { hideBackstage(); save(); });
+	entry("saveas", "Save As", () => { hideBackstage(); saveAs(); });
+	entry("export", "Export");
+	entry("print", "Print");
+	entry("close", "Close", () => { hideBackstage(); closeDeck(); });
+	side.appendChild(document.createElement("hr"));
+	entry("options", "Options");
+	const content = document.createElement("div");
+	content.className = "content";
+	backstage.append(side, content);
+	const h2 = (text: string) => {
+		const element = document.createElement("h2");
+		element.textContent = text;
+		content.appendChild(element);
+	};
+	const note = (text: string) => {
+		const element = document.createElement("p");
+		element.className = "note";
+		element.textContent = text;
+		content.appendChild(element);
+	};
+	const action = (label: string, run: () => void) => {
+		const button = document.createElement("button");
+		button.className = "action";
+		button.textContent = label;
+		button.addEventListener("click", run);
+		const row = document.createElement("div");
+		row.className = "row";
+		row.appendChild(button);
+		content.appendChild(row);
+		return button;
+	};
+	switch (backstagePage) {
+		case "home":
+		case "new": {
+			h2("New");
+			const cards = document.createElement("div");
+			cards.className = "cards";
+			const card = (t: string, text: string, colors: string[], run: () => void) => {
+				const button = document.createElement("button");
+				button.className = "card";
+				const look = document.createElement("div");
+				look.className = "look";
+				look.style.background = colors[0] ?? "#ffffff";
+				for (const [i, width] of [[1, 70], [2, 45], [3, 30]] as [number, number][]) {
+					const line = document.createElement("i");
+					line.style.background = colors[i] ?? "#888";
+					line.style.width = `${width}%`;
+					look.appendChild(line);
+				}
+				const b = document.createElement("b");
+				b.textContent = t;
+				const span = document.createElement("span");
+				span.textContent = text;
+				button.append(look, b, span);
+				button.addEventListener("click", run);
+				cards.appendChild(button);
+				return button;
+			};
+			const blank = card("Blank presentation", "One empty title slide (Alt+N)", ["#ffffff", "#1a1a1a", "#4472c4", "#ed7d31"], () => newDeck(""));
+			for (const t of templates) card(t.title, t.description, t.colors ?? [], () => newDeck(t.id));
+			content.appendChild(cards);
+			blank.focus();
+			if (backstagePage === "home") {
+				h2("Open presentations");
+				openList(content);
+			}
+			break;
+		}
+		case "open":
+			h2("Open");
+			action("Upload a file from this computer…", () => $("upload").click());
+			note("Or a file the daemon can reach:");
+			void folder(content, "");
+			break;
+		case "info": {
+			const s = session();
+			h2("Info");
+			if (!s) break;
+			note(`Title: ${s.title}`);
+			note(`Location: ${s.path || "not saved yet (Save As names it)"}`);
+			note(`Format: ${state?.formats?.find((f) => f.id === s.format)?.name ?? s.format}`);
+			note(`${s.slides} ${s.slides === 1 ? "slide" : "slides"}`);
+			for (const line of s.compat ?? []) note("• " + line);
+			break;
+		}
+		case "export":
+			h2("Export");
+			action("Download as PDF", () => download("pdf"));
+			action("Handouts, 3 slides a page (PDF)", () => download("pdf", 3));
+			action("Notes pages (PDF)", () => download("pdf", 0, true));
+			action("This slide as a picture (PNG)", () => download("png"));
+			action("This slide as a picture (SVG)", () => download("svg"));
+			note("Download a copy in another format, the presentation's own format unchanged:");
+			for (const f of state?.formats ?? []) if (f.save) action(`${f.name} (${f.ext})`, () => download(f.id));
+			break;
+		case "print":
+			h2("Print");
+			note("The browser's PDF viewer prints: the printer, the copies and the pages are chosen there.");
+			action("Print slides", () => printPDF(0, false));
+			action("Print handouts (3 slides a page)", () => printPDF(3, false));
+			action("Print notes pages", () => printPDF(0, true));
+			break;
+		case "options": {
+			h2("Options");
+			action(state?.settings.advanced ? "Turn Advanced off" : "Turn Advanced on (Ctrl+Alt+A)", () => {
+				setAdvanced(!state?.settings.advanced);
+				renderBackstage();
+			});
+			break;
+		}
+	}
+}
+
+function openList(content: HTMLElement): void {
+	const list = document.createElement("div");
+	list.className = "list";
+	for (const s of state?.sessions ?? []) {
+		const button = document.createElement("button");
+		button.textContent = (s.dirty ? "• " : "") + s.title + (s.path ? "   " + s.path : "");
+		button.addEventListener("click", () => {
+			current = s.id;
+			slide = 0;
+			staleAll = true;
+			hideBackstage();
+			void refreshView().then(() => {
+				renderSessions();
+				renderBars();
+			});
+		});
+		list.appendChild(button);
+	}
+	content.appendChild(list);
+}
+
+// folder lists a folder of the daemon's machine for Open.
+async function folder(content: HTMLElement, path: string): Promise<void> {
+	if (!api) return;
+	let listing;
+	try {
+		listing = await api.Files(path);
+	} catch (error) {
+		failed(error);
+		return;
+	}
+	let list = content.querySelector<HTMLElement>(".list.files");
+	if (!list) {
+		list = document.createElement("div");
+		list.className = "list files";
+		content.appendChild(list);
+	}
+	list.replaceChildren();
+	const where = document.createElement("p");
+	where.className = "note";
+	where.textContent = listing.path;
+	list.appendChild(where);
+	const item = (label: string, run: () => void) => {
+		const button = document.createElement("button");
+		button.textContent = label;
+		button.addEventListener("click", run);
+		list!.appendChild(button);
+	};
+	if (listing.parent) item("↑ ..", () => void folder(content, listing.parent!));
+	for (const entry of listing.entries ?? []) {
+		if (entry.folder) item("📁 " + entry.name, () => void folder(content, entry.path));
+		else item(entry.name, () => {
+			api!.Open({ path: entry.path }).then((s) => {
+				current = s.id;
+				slide = 0;
+				staleAll = true;
+				hideBackstage();
+				return refreshView();
+			}).catch(failed);
+		});
+	}
+}
+
+// --- presenting ------------------------------------------------------------------------------
+
+// present starts the daemon's show from a slide (-1: the beginning) and
+// shows it full screen here.
+function present(from: number): void {
+	if (!api || !current) return;
+	editing = null;
+	enterShow();
+	api.Present({ session: current, action: ShowStart, slide: from }).then(() => renderShow()).catch((error) => {
+		leaveShow();
+		failed(error);
+	});
+}
+
+function enterShow(): void {
+	const show = $("show");
+	show.hidden = false;
+	show.requestFullscreen?.().catch(() => undefined);
+	renderShow();
+}
+
+function leaveShow(): void {
+	$("show").hidden = true;
+	if (document.fullscreenElement) document.exitFullscreen().catch(() => undefined);
+	if (mode === "edit") {
+		renderBars();
+		void refreshView();
+	}
+}
+
+document.addEventListener("fullscreenchange", () => {
+	// Escape leaves full screen before the page hears it: the show goes on
+	// in the window until Escape is pressed again
+});
+
+// step steps the show of the deck shown.
+function step(action: string, n = 0): void {
+	if (!api || !current) return;
+	api.Present({ session: current, action, n }).then(() => {
+		if (action === ShowEnd && mode === "edit") leaveShow();
+	}).catch(failed);
+}
+
+function openPresenter(): void {
+	if (!current) return;
+	window.open(`${location.pathname}#presenter/${current}`, `presenter-${current}`);
+}
+
+function showKeys(event: KeyboardEvent, name: string): void {
+	const show = running();
+	switch (name) {
+		case "space": case "arrowright": case "arrowdown": case "pagedown": case "n":
+			event.preventDefault();
+			step(ShowNext);
+			return;
+		case "enter":
+			event.preventDefault();
+			if (digits) {
+				step(ShowGoTo, Number(digits));
+				digits = "";
+			} else step(ShowNext);
+			return;
+		case "backspace": case "arrowleft": case "arrowup": case "pageup": case "p":
+			event.preventDefault();
+			if (digits && name === "backspace") digits = digits.slice(0, -1);
+			else step(ShowPrev);
+			return;
+		case "home":
+			step(ShowGoTo, 1);
+			return;
+		case "end":
+			step(ShowGoTo, show?.total ?? 1);
+			return;
+		case "b": case ".":
+			step(ShowBlack);
+			return;
+		case "w": case ",":
+			step(ShowWhite);
+			return;
+		case "escape":
+			event.preventDefault();
+			if (digits) {
+				digits = "";
+				return;
+			}
+			if (mode === "edit") step(ShowEnd);
+			else step(ShowEnd);
+			return;
+	}
+	if (/^[0-9]$/.test(name)) digits += name;
+}
+
+$("show").addEventListener("click", () => step(ShowNext));
+$("show").addEventListener("contextmenu", (event) => {
+	event.preventDefault();
+	step(ShowPrev);
+});
+
+let showKey = "";
+// renderShow draws the audience's screen or the presenter's from the
+// daemon's show.
+function renderShow(): void {
+	const show = running();
+	if (mode === "presenter") {
+		renderPresenter(show);
+		return;
+	}
+	const screen = $("show");
+	if (mode === "show") screen.hidden = false;
+	if (screen.hidden) return;
+	if (!show) {
+		if (mode === "edit") leaveShow();
+		else screen.replaceChildren(text("end", "The slide show is not running."));
+		showKey = "";
+		return;
+	}
+	if (show.ended) {
+		screen.replaceChildren(text("end", "End of slide show. Click or press Escape to exit."));
+		showKey = "";
+		return;
+	}
+	if (show.screen) {
+		const blank = document.createElement("div");
+		blank.className = "screen";
+		blank.style.background = show.screen === "white" ? "#fff" : "#000";
+		screen.replaceChildren(blank);
+		showKey = "";
+		return;
+	}
+	const width = Math.min(Math.round(screen.clientWidth * (window.devicePixelRatio || 1)), 3840) || 1280;
+	const key = `${show.rev}/${show.slide}/${show.done}/${width}`;
+	if (key === showKey) return;
+	showKey = key;
+	void showPicture(show.slide, width, show.done).then((url) => {
+		if (showKey !== key) return;
+		const img = document.createElement("img");
+		img.src = url;
+		img.alt = show.title || `Slide ${show.number}`;
+		screen.replaceChildren(img);
+		screen.setAttribute("aria-label", `Slide ${show.number} of ${show.total}${show.title ? ": " + show.title : ""}`);
+	}).catch(failed);
+}
+
+// showPicture is a slide of the show drawn as after done build steps,
+// whatever view the page holds (the audience's and the presenter's pages
+// have none).
+async function showPicture(index: number, width: number, done: number): Promise<string> {
+	if (!api) return "";
+	const result = await api.Picture({ session: current, slide: index, width, building: true, done });
+	return URL.createObjectURL(new Blob([fromBase64(result.data ?? "")], { type: result.type }));
+}
+
+function text(cls: string, t: string): HTMLElement {
+	const element = document.createElement("div");
+	element.className = cls;
+	element.textContent = t;
+	return element;
+}
+
+function clock(ms: number): string {
+	const s = Math.floor(ms / 1000);
+	const pad = (n: number) => String(n).padStart(2, "0");
+	return s >= 3600 ? `${Math.floor(s / 3600)}:${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}` : `${pad(Math.floor(s / 60))}:${pad(s % 60)}`;
+}
+
+let told = { at: Date.now(), key: "" };
+let presenterKey = "";
+// renderPresenter draws the presenter's screen, a remote control on a
+// phone: the slide and the next, the notes, the times, big buttons.
+function renderPresenter(show: Show | undefined): void {
+	const page = $("presenter");
+	page.hidden = false;
+	if (!show) {
+		page.replaceChildren(text("top", "Presenter view: waiting for the slide show to start (F5 in any office-present window)."));
+		presenterKey = "";
+		return;
+	}
+	const stamp = `${show.elapsedMs}/${show.paused}`;
+	if (told.key !== stamp) told = { at: Date.now(), key: stamp };
+	const key = `${show.rev}/${show.slide}/${show.done}/${show.next}/${show.nextDone}/${show.screen}/${show.ended}/${show.paused}`;
+	if (key !== presenterKey) {
+		presenterKey = key;
+		const top = document.createElement("div");
+		top.className = "top";
+		const where = text("", show.ended ? "End of slide show" : `Slide ${show.number} of ${show.total}`);
+		const timer = text("timer", "");
+		timer.id = "timer";
+		const time = text("muted", "");
+		time.id = "clock";
+		top.append(where, text("grow", ""), timer, time);
+		const body = document.createElement("div");
+		body.className = "body";
+		const now = document.createElement("div");
+		now.className = "now";
+		const side = document.createElement("div");
+		side.className = "side";
+		const next = document.createElement("div");
+		next.className = "next";
+		side.append(text("muted", show.next >= 0 ? `Next: ${show.nextTitle || (show.next === show.slide ? "a build on this slide" : "")}` : "Next: end of slide show"), next,
+			text("muted", show.section ? `Notes · ${show.section}` : "Notes"), text("notes", show.notes || "(no notes)"));
+		body.append(now, side);
+		const controls = document.createElement("div");
+		controls.className = "controls";
+		const button = (label: string, run: () => void, big = false) => {
+			const b = document.createElement("button");
+			b.textContent = label;
+			if (big) b.className = "big";
+			b.addEventListener("click", run);
+			controls.appendChild(b);
+		};
+		button("◀ Back", () => step(ShowPrev));
+		button("Next ▶", () => step(ShowNext), true);
+		button(show.screen === "black" ? "Show" : "Black", () => step(ShowBlack));
+		button(show.paused ? "Resume" : "Pause", () => step(show.paused ? ShowResume : ShowPause));
+		button("Reset timer", () => step(ShowReset));
+		button("Audience window", () => window.open(`${location.pathname}#show/${current}`, `show-${current}`));
+		button("End", () => step(ShowEnd));
+		page.replaceChildren(top, body, controls);
+		const width = Math.min(Math.round(Math.max(page.clientWidth * 0.6, 320) * (window.devicePixelRatio || 1)), 1920);
+		if (!show.ended) {
+			void showPicture(show.slide, width, show.done).then((url) => {
+				const img = document.createElement("img");
+				img.src = url;
+				img.alt = show.title;
+				now.replaceChildren(img);
+			}).catch(() => undefined);
+		}
+		if (show.next >= 0) {
+			void showPicture(show.next, Math.round(width / 2), show.nextDone).then((url) => {
+				const img = document.createElement("img");
+				img.src = url;
+				img.alt = show.nextTitle ?? "";
+				next.replaceChildren(img);
+			}).catch(() => undefined);
+		}
+	}
+	tick();
+}
+
+function tick(): void {
+	const show = running();
+	const timer = document.getElementById("timer");
+	const now = document.getElementById("clock");
+	if (!show || !timer || !now) return;
+	const elapsed = show.elapsedMs + (show.paused ? 0 : Date.now() - told.at);
+	timer.textContent = clock(elapsed) + (show.paused ? " (paused)" : "");
+	now.textContent = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
+setInterval(() => {
+	if (mode === "presenter") tick();
+}, 1000);
+
+window.addEventListener("hashchange", () => {
+	route();
+	if (mode === "edit") {
+		$("show").hidden = true;
+		$("presenter").hidden = true;
+		void refreshView();
+	} else renderShow();
+});
+
+wireNotes();
+start();

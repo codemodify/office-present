@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Present</title>
+  <link rel="icon" href="/favicon.ico">
+  <style>
+    :root {
+      --bg: #e6e8eb; --chrome: #f3f3f3; --panel: #ffffff; --text: #1f2328; --muted: #5f6873;
+      --accent: #b7472a; --accent-text: #ffffff; --line: #d6d9de; --hover: #e4e7eb; --checked: #f3d7cf;
+      --bar: #fff4ce; --bar-line: #e9d48a; --danger: #b42318; --select: #2b6cb0; --shadow: 0 1px 3px rgba(0,0,0,.14), 0 4px 18px rgba(0,0,0,.08);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #1b1d21; --chrome: #24272c; --panel: #2b2f35; --text: #e7e9ec; --muted: #a2a9b3;
+        --accent: #f08c6c; --accent-text: #1b0e09; --line: #3a3f47; --hover: #333840; --checked: #5a3a30;
+        --bar: #3d3520; --bar-line: #6a5a2a; --danger: #ff7b72; --select: #7aa2e3; --shadow: 0 1px 3px rgba(0,0,0,.4), 0 4px 18px rgba(0,0,0,.3);
+      }
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    html, body { margin: 0; height: 100%; }
+    body { background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, sans-serif;
+      display: flex; flex-direction: column; overflow: hidden; }
+    button, select, input, textarea { font: inherit; color: inherit; }
+    header { display: flex; align-items: center; gap: 12px; padding: 6px 12px; background: var(--chrome); border-bottom: 1px solid var(--line); }
+    header .brand { font-weight: 600; color: var(--accent); }
+    header .title { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    header .saved { color: var(--muted); font-size: 12px; }
+    header .grow { flex: 1; }
+    header select { max-width: 220px; }
+    header .present { border: 1px solid var(--accent); color: var(--accent); background: var(--panel); border-radius: 4px; padding: 3px 12px; cursor: pointer; }
+    nav.tabs { display: flex; gap: 2px; padding: 0 8px; background: var(--chrome); align-items: flex-end; overflow-x: auto; }
+    nav.tabs button { border: 0; background: transparent; padding: 6px 12px; border-radius: 6px 6px 0 0; cursor: pointer; white-space: nowrap; }
+    nav.tabs button.file { background: var(--accent); color: var(--accent-text); border-radius: 4px; margin: 4px 6px 4px 0; padding: 3px 12px; }
+    nav.tabs button[aria-selected="true"] { background: var(--panel); font-weight: 600; }
+    nav.tabs .grow { flex: 1; }
+    nav.tabs label { padding: 6px 4px; font-size: 13px; white-space: nowrap; }
+    .ribbon { display: flex; flex-wrap: wrap; gap: 4px 2px; padding: 6px 8px; background: var(--panel); border-bottom: 1px solid var(--line); min-height: 44px; align-items: center; }
+    .ribbon .group { display: flex; gap: 2px; align-items: center; padding: 0 8px 0 0; margin-right: 6px; border-right: 1px solid var(--line); flex-wrap: wrap; }
+    .ribbon .group:last-child { border-right: 0; }
+    .ribbon button, .ribbon select { border: 1px solid transparent; background: transparent; padding: 4px 8px; border-radius: 4px; cursor: pointer; min-width: 28px; }
+    .ribbon select { border-color: var(--line); background: var(--panel); }
+    .ribbon button:hover { background: var(--hover); }
+    .ribbon button[aria-pressed="true"] { background: var(--checked); border-color: var(--line); }
+    .ribbon button:disabled, .ribbon select:disabled { opacity: .45; cursor: default; }
+    .ribbon button.b { font-weight: 700; } .ribbon button.i { font-style: italic; } .ribbon button.u { text-decoration: underline; } .ribbon button.s { text-decoration: line-through; }
+    .ribbon .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; border: 1px solid rgba(0,0,0,.2); }
+    .bar { display: flex; gap: 10px; align-items: center; padding: 6px 12px; background: var(--bar); border-bottom: 1px solid var(--bar-line); }
+    .bar .grow { flex: 1; }
+    .bar button { border: 1px solid var(--line); background: var(--panel); border-radius: 4px; padding: 2px 10px; cursor: pointer; }
+    #work { flex: 1; display: flex; min-height: 0; }
+    #rail { width: 170px; overflow-y: auto; background: var(--chrome); border-right: 1px solid var(--line); padding: 8px 6px; flex: none; }
+    #rail .thumb { display: flex; gap: 6px; align-items: flex-start; margin-bottom: 10px; cursor: pointer; border: 0; background: transparent; padding: 0; width: 100%; text-align: left; }
+    #rail .thumb .n { width: 16px; text-align: right; color: var(--muted); font-size: 12px; padding-top: 2px; }
+    #rail .thumb img, #rail .thumb .ph { width: 130px; aspect-ratio: 16 / 9; object-fit: contain; background: #fff; border: 1px solid var(--line); display: block; }
+    #rail .thumb[aria-current="true"] img, #rail .thumb[aria-current="true"] .ph { outline: 3px solid var(--accent); outline-offset: 1px; }
+    #rail .thumb.hidden img { opacity: .45; }
+    #rail .section { font-size: 12px; color: var(--muted); margin: 4px 0 6px 22px; font-weight: 600; }
+    #center { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+    #stagewrap { flex: 1; display: flex; align-items: center; justify-content: center; padding: 16px; min-height: 0; overflow: hidden; }
+    #stage { position: relative; background: #fff; box-shadow: var(--shadow); }
+    #stage img.slide { display: block; width: 100%; height: 100%; user-select: none; -webkit-user-drag: none; }
+    #stage .shape { position: absolute; border: 1px dashed transparent; cursor: move; }
+    #stage .shape.slot { cursor: text; }
+    #stage .shape:hover { border-color: rgba(43,108,176,.5); }
+    #stage .shape.selected { border: 2px solid var(--select); }
+    #stage .shape .tag { position: absolute; top: -18px; left: 0; font-size: 11px; background: var(--select); color: #fff; padding: 0 4px; border-radius: 2px; white-space: nowrap; display: none; }
+    #stage .shape.selected .tag { display: block; }
+    #stage .edit { position: absolute; background: rgba(255,255,255,.96); color: #1f2328; border: 2px solid var(--select); outline: none; overflow: auto;
+      white-space: pre-wrap; word-wrap: break-word; padding: .2em .3em; z-index: 3; font-family: "Noto Sans", system-ui, sans-serif; }
+    .blk { margin: 0 0 .25em; min-height: 1.2em; }
+    .blk.heading { font-weight: 700; }
+    .li { position: relative; }
+    .li::before { content: attr(data-mark); position: absolute; left: -1.1em; width: 1em; text-align: right; }
+    .obj { display: inline-block; border: 1px dashed #9aa1ab; border-radius: 3px; padding: 0 4px; color: #4b5563; font: 12px system-ui, sans-serif; }
+    #notes { height: 120px; flex: none; border-top: 1px solid var(--line); background: var(--panel); display: flex; flex-direction: column; }
+    #notes .label { font-size: 12px; color: var(--muted); padding: 4px 12px 0; }
+    #notesText { flex: 1; overflow: auto; padding: 4px 12px 8px; outline: none; white-space: pre-wrap; }
+    #notesText:empty::before, #notesText.empty::before { content: "Click to add notes"; color: var(--muted); }
+    footer { display: flex; gap: 18px; padding: 4px 12px; background: var(--chrome); border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
+    footer .grow { flex: 1; }
+    footer .problem { color: var(--danger); }
+    #backstage { position: fixed; inset: 0; background: var(--bg); display: flex; z-index: 10; }
+    #backstage .side { width: 200px; background: var(--accent); color: var(--accent-text); padding: 12px 0; display: flex; flex-direction: column; }
+    #backstage .side button { border: 0; background: transparent; color: inherit; text-align: left; padding: 8px 20px; cursor: pointer; }
+    #backstage .side button[aria-selected="true"], #backstage .side button:hover { background: rgba(255,255,255,.18); }
+    #backstage .side .back { font-size: 18px; font-weight: 600; padding-bottom: 14px; }
+    #backstage .side hr { border: 0; border-top: 1px solid rgba(255,255,255,.3); margin: 6px 16px; }
+    #backstage .content { flex: 1; overflow: auto; padding: 28px 36px; }
+    #backstage h2 { margin: 0 0 14px; font-weight: 600; }
+    #backstage .cards { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 24px; }
+    #backstage .card { width: 190px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 10px; cursor: pointer; text-align: left; }
+    #backstage .card:hover, #backstage .card:focus { border-color: var(--accent); outline: none; }
+    #backstage .card .look { height: 90px; border-radius: 3px; margin-bottom: 8px; display: flex; flex-direction: column; justify-content: center; padding: 0 10px; border: 1px solid var(--line); }
+    #backstage .card .look i { display: block; height: 6px; border-radius: 3px; margin: 3px 0; }
+    #backstage .card b { display: block; margin-bottom: 4px; }
+    #backstage .card span { color: var(--muted); font-size: 12px; }
+    #backstage .list button { display: block; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--line); background: transparent; padding: 7px 4px; cursor: pointer; }
+    #backstage .list button:hover { background: var(--hover); }
+    #backstage .row { display: flex; gap: 8px; align-items: center; margin: 8px 0; }
+    #backstage .action { border: 1px solid var(--line); background: var(--panel); border-radius: 4px; padding: 5px 14px; cursor: pointer; }
+    #backstage .note { color: var(--muted); font-size: 13px; }
+    #show { position: fixed; inset: 0; background: #000; z-index: 30; display: flex; align-items: center; justify-content: center; cursor: none; }
+    #show img { max-width: 100%; max-height: 100%; object-fit: contain; }
+    #show .end { color: #aaa; font-size: 20px; }
+    #show .screen { position: absolute; inset: 0; }
+    #presenter { position: fixed; inset: 0; background: #16181b; color: #e7e9ec; z-index: 30; display: grid; grid-template-rows: auto 1fr auto; gap: 10px; padding: 12px; }
+    #presenter .top { display: flex; gap: 18px; align-items: baseline; font-size: 20px; flex-wrap: wrap; }
+    #presenter .top .grow { flex: 1; }
+    #presenter .body { display: grid; grid-template-columns: 3fr 2fr; gap: 14px; min-height: 0; }
+    #presenter .now img, #presenter .next img { width: 100%; background: #000; border: 1px solid #333; display: block; }
+    #presenter .side { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+    #presenter .muted { color: #9aa1ab; font-size: 13px; }
+    #presenter .notes { flex: 1; overflow: auto; white-space: pre-wrap; font-size: 20px; line-height: 1.45; background: #1f2226; padding: 10px; border-radius: 6px; }
+    #presenter .controls { display: flex; gap: 8px; flex-wrap: wrap; }
+    #presenter .controls button { flex: 1; min-width: 72px; padding: 14px 10px; font-size: 18px; border-radius: 8px; border: 1px solid #3a3f47; background: #2b2f35; color: #e7e9ec; cursor: pointer; }
+    #presenter .controls button.big { flex: 3; background: #b7472a; border-color: #b7472a; }
+    #toast { position: fixed; bottom: 36px; left: 50%; transform: translateX(-50%) translateY(20px); opacity: 0; background: #2b2f35; color: #fff;
+      padding: 8px 16px; border-radius: 6px; transition: all .2s; pointer-events: none; z-index: 40; max-width: 80vw; }
+    #toast.shown { opacity: 1; transform: translateX(-50%); }
+    @media (max-width: 720px) {
+      #rail { width: 96px; } #rail .thumb img, #rail .thumb .ph { width: 70px; }
+      .ribbon { flex-wrap: nowrap; overflow-x: auto; }
+      #backstage .side { width: 120px; }
+      #presenter .body { grid-template-columns: 1fr; }
+      #presenter .now { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <span class="brand">Present</span>
+    <span class="title" id="title">…</span>
+    <span class="saved" id="saved"></span>
+    <span class="grow"></span>
+    <button class="present" id="present" title="Present from the beginning (F5)">Present</button>
+    <select id="sessions" aria-label="Open presentations"></select>
+  </header>
+  <nav class="tabs" id="tabs" role="tablist">
+    <button class="file" id="file-tab" title="File (Alt+F)">File</button>
+    <button role="tab" data-tab="home" aria-selected="true">Home</button>
+    <button role="tab" data-tab="insert">Insert</button>
+    <button role="tab" data-tab="design">Design</button>
+    <button role="tab" data-tab="transitions" data-advanced="true">Transitions</button>
+    <button role="tab" data-tab="animations" data-advanced="true">Animations</button>
+    <button role="tab" data-tab="slideshow">Slide Show</button>
+    <span class="grow"></span>
+    <label><input type="checkbox" id="advanced"> Advanced</label>
+  </nav>
+  <div class="ribbon" id="ribbon" role="toolbar" aria-label="Ribbon"></div>
+  <div id="bars"></div>
+  <div id="work">
+    <div id="rail" role="listbox" aria-label="Slides"></div>
+    <div id="center">
+      <div id="stagewrap"><div id="stage" role="region" aria-label="Slide"></div></div>
+      <div id="notes"><div class="label">Notes</div><div id="notesText" contenteditable="true" spellcheck="false" role="textbox" aria-multiline="true" aria-label="Speaker notes"></div></div>
+    </div>
+  </div>
+  <footer><span id="where"></span><span id="layoutName"></span><span id="format"></span><span class="grow"></span><span id="status"></span></footer>
+  <div id="backstage" hidden></div>
+  <div id="show" hidden role="img" aria-live="polite"></div>
+  <div id="presenter" hidden></div>
+  <input type="file" id="upload" hidden accept=".xdeck,.pptx,.pptm,.potx,.ppsx,.odp,.otp,.fodp">
+  <input type="file" id="picture" hidden accept=".png,.jpg,.jpeg,.gif">
+  <div id="toast" role="status" aria-live="polite"></div>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
