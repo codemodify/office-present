@@ -35,7 +35,7 @@ Fluent (Q15), a converter in the daemon (Q16), Morph later and not shown
 | folder | what |
 |---|---|
 | `deckapi` | the API (app-spec): `Presentations`, its types, the stub with its method table and drift test (`go generate ./deckapi`, which writes `wui/web/src/deckapi.ts` too, with `-constants`) |
-| `internal/formats` | every format read into an .xdeck and written back (xdeck, pptx, odp; .ppt and .key refused as not yet read); PDF (deckpdf: slides, handouts, notes pages), PNG and SVG of a slide or of every slide; the compatibility words; `Lost` (what a format can't hold, from the converter's own report of a trial export); `Tidy` (empty notes left out of what is written and compared); atomic writes |
+| `internal/formats` | every format read into an .xdeck and written back (xdeck, pptx, odp; .ppt and .key read only, opened as imported; an encrypted .ppt or .odp with its password, deckapi's ErrNeedsPassword / ErrWrongPassword otherwise); PDF (deckpdf: slides, handouts, notes pages), PNG and SVG of a slide or of every slide; the compatibility words; `Lost` (what a format can't hold, from the converter's own report of a trial export); `Tidy` (empty notes left out of what is written and compared: a workaround, see below); atomic writes |
 | `internal/edits` | the editing commands applied through slideedit and its text core (docedit), the same code in the daemon and the Go renderers; `Put` and `PlaceOf` (the place: slide, shapes, text selection); `Hash`; `View` (the page's shapes and text blocks) |
 | `internal/service` | the sessions behind the API: edits at a revision, undo/redo, save, save as, export, close, recovery copies, files watched (vfs-watch), convert, the slide shows (present.Show, a timer for timed slides) |
 | `internal/mirror` | a Go renderer's copy of a session: commands applied at once and sent in order (`Do`), changes the renderer's editor made itself sent after them (`Made`: a drag's geometry, a slide's text); a snapshot when the daemon's hash differs, after undo/redo, on another UI's change, the slide shown kept |
@@ -147,31 +147,101 @@ Ledger: **R144** (cliflags operands; `--open` meanwhile), **R146**
 the presenter view a switch meanwhile), **R147** (stock icons play,
 image, shapes, text-box, slide; words meanwhile).
 
-## Found in office-shared (not edited: another agent works there)
-1. **slideedit's Insert > Text box makes a box with no paragraph**:
-   `AddTextBox(..., "")` writes the box's body as " ", which reads as an
-   empty container, so typing into the new box fails ("doc: bad
-   position: 1 not in 0..0"); a shape written with a blank body alike.
-   Fix there: write an empty paragraph (`[]{}`) or insert one. The app's
-   workaround: edits' `ensureBlock` inserts a paragraph before typing
-   into an empty text.
-2. **slideedit's New slide (Ctrl+M) writes the title alone**: the new
-   slide's body and named slots hold no shape, so nothing can be typed
-   there (in the GUI, the TUI or by Tab). Fix there: write every slot of
-   the layout (an empty paragraph each), and after a title slide pick
-   title-content as PowerPoint does. The app's workaround: edits'
-   `SlideText` and `newSlide` (and the blank deck has its subtitle slot).
-3. **slideedit's layout gives the shown slide an empty notes container**
-   (it sets `Slide.Notes` while laying out), which the deck then writes
-   (`::: notes` / `[]{}`): laying a slide out changes the deck, so a
-   mirror and the daemon showing different slides differ, and saved
-   files gain empty notes. Fix there: lay out a stand-in container
-   without storing it. The app's workaround: `formats.Tidy` leaves empty
-   notes out of every write, export and hash.
-4. docedit's typing join that drops a mark toggled off (office-documents'
-   handover, item 1) applies here too: the same workaround (`typed`).
+## The 2026-11-13 round (overnight): .ppt, .key, passwords, the slideedit fixes
+- **.ppt and .key open read only** (office-shared's legacy/ppt and
+  iwork), as imported: the title says "(imported from .ppt)", the path
+  is kept empty so Save asks for a name and the original is never
+  written over; the converter reads both (`.ppt .pps .pot .key`). The
+  compatibility bar says "This .ppt file opens read only (Save As writes
+  another format)", shown for an imported file even with nothing else to
+  report (GUI, TUI, page); the "can't be opened yet" errors are gone; the
+  GUI's Open filter and the page's upload list them. iwork names its
+  features in the plural, so formats' `uncounted` words them without a
+  count (as office-documents; reported there).
+- **Passwords**: an encrypted .ppt (CryptoAPI RC4) or .odp makes Open
+  fail with `deckapi.ErrNeedsPassword` (a wrong one `ErrWrongPassword`),
+  naming the file; both declared (protocol.DeclareErrors), so they cross
+  the connection, and their codes are exported to the page.
+  `OpenInput.Password` is `[]byte`, wiped after the call. The GUI asks
+  in a dialog with desktop-ui's SecretField (over the newest window, or
+  the window made at start when launched with an encrypted file); the
+  TUI with terminal-ui-widgets' SecretInput (R125: its bytes taken, then
+  wiped); the page in a `<dialog>` with a masked input (autocomplete off,
+  in no form), the password sent once in Open's input over the session's
+  WebSocket, never in a URL. A wrong password asks again; Cancel or
+  Escape opens nothing (a blank deck when nothing else is open, Q6).
+  A deck opened with its password opens with no path (Save asks for a
+  name; the compatibility bar's first line: "Its password can't be kept: what is saved
+  here opens without one") and writes no recovery copy until it is saved
+  under a name (it would hold the deck in the clear). An encrypted .pptx
+  (Office's agile or standard AES encryption) is not decrypted by
+  office-shared (ooxml/opc refuses it): the app says so plainly,
+  password or not. office-shared's readers take the password as a Go
+  string, which cannot be wiped (a note for office-shared: a `[]byte`
+  option would let the app wipe it).
+- Tests: formats TestReadOnlyFormats, TestPasswords; service
+  TestPasswordAndImports, TestConvert; gui TestReadOnlyFormats,
+  TestPassword, TestPasswordAtLaunch; tui TestReadOnlyFormats,
+  TestPassword; e2e TestReadOnlyAndPasswords (the daemon as a program:
+  .ppt by path, .key uploaded over the WebSocket, Save refused, Save As
+  .pptx, the .ppt untouched; the encrypted .odp's errors crossing the
+  WebSocket, opened, no recovery copy, the password in no output and no
+  file). Fixtures in internal/formats/testdata: LibreOffice's plain.ppt
+  (office-shared's legacy/ppt testdata), enc-plain.odp and
+  enc-plain.pptx (password "secret", made by a headless soffice on a
+  pipe with storeToURL's Password, as office-shared's handover says),
+  review.key and enc-hand.ppt from office-shared's test builders
+  (LibreOffice writes no encrypted .ppt).
+- **office-shared's three slideedit bugs fixed there** (14f319e,
+  e6f3235) and adopted (d5a2733): `ensureBlock`, `SlideText` and the
+  app's own New slide are gone (slideedit's AddSlide writes every slot
+  the layout shows, title-content after a title slide; an empty text box
+  holds a paragraph). `formats.Tidy` is kept, tagged, for what is left:
+  notes typed then undone leave an empty notes block, and the caret put
+  in a slide's missing notes makes them (laying out no longer does).
+  Tests: TestNewSlideAndTextBox, TestLayingOutLeavesTheDeck,
+  TestUndoneNotesLeftOut; FuzzReplay 60 s.
+- Commits: 6b36b7c (formats, passwords, every UI), d5a2733 (the
+  slideedit fixes adopted), the password line first in the bar, then this handover. Built against
+  office-shared's live tree (committed and clean, 962df76) after 6b36b7c
+  was first checked against 7b3c2eb through a scratch copy.
+- Green: vet on linux, windows, darwin, freebsd, openbsd, netbsd; -race
+  one package at a time; the page rebuilt by build.sh (the committed
+  bundle first rebuilt byte for byte from its sources, its source map
+  differing only in the folder's paths).
+- The password dialog's browser round (2026-11-13, desk VM, headless
+  Chromium over the DevTools protocol; the scratchpad's wuib/pw-round.sh
+  with drive/pw.mjs and drive/pw-<app>.sh, under desk's lock, started and
+  stopped): the encrypted file opened (uploaded, or by path in sheets'
+  backstage) asks in the masked dialog (type password, autocomplete off,
+  in no form, the file named, the focus in the field); a wrong password is
+  said and the field emptied; "secret" opens it; no password in the
+  address; a second opening canceled by Escape closes the dialog emptied;
+  grep finds the wrong password in no log and no file of the daemon's or
+  the WUI's. 16/16 checks for office-present and office-documents, no
+  console or CSP problem. The round showed the bar's first line was another
+  report line, so the password line now comes first (in office-documents
+  too).
+
+## Found in office-shared
+The three slideedit bugs are fixed there and adopted (above). Still
+open there: empty notes after an undo, or after the caret visits a
+slide's missing notes (Tidy meanwhile); iwork's plural feature names
+(`uncounted` meanwhile); the readers' `Password string` (cannot be
+wiped); OOXML agile/standard decryption (an encrypted .pptx is refused
+with words). docedit's typing join (item 4 before) was fixed there
+(ccbd231) for office-documents; this app had no separate workaround left.
 
 ## Questions for the owner (not decided; overnight rule)
+- **Empty notes after an undo** (formats.Tidy, kept tagged): (a)
+  office-shared's undo takes the notes container back and EditNotes
+  stops making it (rec: the deck then never changes by looking), (b) the
+  app keeps leaving empty notes out of what it writes (as built).
+- **Recovery copies of a deck opened with its password**: (a) none until
+  it is saved under a name (as built, rec: no copy of the deck in the
+  clear on disk the person didn't ask for), (b) copies as for any deck
+  (crash recovery kept, the contents in the clear in the state folder),
+  (c) copies encrypted (needs office-shared to write encrypted files).
 - **Installed fonts** (office-shared's question): layout, PDF and the
   pictures use the bundled families only; (a) allow installed fonts
   (rec there), (b) bundled only (as built).
@@ -186,8 +256,8 @@ image, shapes, text-box, slide; words meanwhile).
 - **One GUI window a deck** (as built) or tabs in one window.
 
 ## Next steps, in order
-1. office-shared: the three slideedit bugs above (then drop the
-   workarounds); a hook on docedit's operations would let the renderers
+1. office-shared: empty notes after an undo (then drop Tidy, the
+   owner's question); a hook on docedit's operations would let the renderers
    send operations in place of commands (principle 3's shape).
 2. R146 adopted: the presenter view on the laptop's screen, the slides
    on the projector (Slide Show > Set up chooses), as 5.4 asks.
@@ -204,5 +274,6 @@ image, shapes, text-box, slide; words meanwhile).
 5. Measure start time and memory; a UX review from VM screenshots; GUI
    and TUI rounds in the VMs (the BSDs, Windows), kitty and sixel in a
    real terminal.
-6. .ppt and .key once office-shared reads them (its step 8; iwork is in
-   progress there).
+6. Saving with a password (office-shared writes no encrypted files yet);
+   the converter taking a password (a `--password-file`); an encrypted
+   .pptx once office-shared decrypts Office's encryption.
