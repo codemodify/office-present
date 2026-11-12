@@ -170,7 +170,8 @@ func (thisRef *Mirror) load(snap deckapi.Snapshot, d *deckbundle.Document) {
 		thisRef.doing = true
 		e.Doc, e.Text.Target = d, d
 		e.Styles = deck.NewStyles(d.Styles)
-		e.Options.Media = d.Media
+		o := edits.Options(d) // the pictures and the charts of the new bundle
+		e.Options.Media, e.Options.Embed = o.Media, o.Embed
 		e.Select()
 		if err := e.Text.Relayout(); err != nil {
 			thisRef.failed(err)

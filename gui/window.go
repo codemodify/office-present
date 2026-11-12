@@ -45,6 +45,7 @@ type deckWindow struct {
 	show    *showWindow
 	setup   *setupPrompt // Set Up Slide Show, while it is up
 	chart   *chartPrompt // Edit Data, while it is up
+	sorter  *sorterView  // View > Slide Sorter, while it shows
 	running *deckapi.Show // the daemon's show of this deck, when one runs
 	// presenter is the presenter view's switch (Slide Show > Presenter
 	// View), the settings' at first.
@@ -120,6 +121,9 @@ func (thisRef *deckWindow) loaded(first bool) {
 	}
 	if thisRef.show != nil {
 		thisRef.show.invalidate()
+	}
+	if thisRef.sorter != nil {
+		thisRef.sorter.Invalidate()
 	}
 	thisRef.refresh()
 }
@@ -319,15 +323,17 @@ func (thisRef *deckWindow) hooks() appui.Hooks {
 			"file.print":              func() { thisRef.print(0, false) },
 			"file.close":              thisRef.requestClose,
 			"file.options":            func() { thisRef.shell.ShowBackstage(false); thisRef.shell.Backstage.Show("options", false) },
-			"home.cut":                func() { thisRef.withView((*slideView).Cut) },
-			"home.copy":               func() { thisRef.withView((*slideView).Copy) },
-			"home.paste":              func() { thisRef.withView((*slideView).Paste) },
+			"home.cut":                thisRef.either((*slideView).Cut, (*sorterView).Cut),
+			"home.copy":               thisRef.either((*slideView).Copy, (*sorterView).Copy),
+			"home.paste":              thisRef.either((*slideView).Paste, (*sorterView).Paste),
 			"home.section":            thisRef.section,
 			"insert.picture":          thisRef.insertPicture,
 			"insert.link":             thisRef.insertLink,
 			"slideshow.frombeginning": func() { thisRef.startShow(-1) },
 			"slideshow.setup":         func() { thisRef.setUpShow() },
 			"chart.editdata":          func() { thisRef.editChart() },
+			"view.sorter":             func() { thisRef.setSorter(thisRef.sorter == nil) },
+			"view.normal":             func() { thisRef.setSorter(false) },
 			"slideshow.fromcurrent": func() {
 				if thisRef.mirror.Ready() {
 					thisRef.startShow(thisRef.mirror.Editor.Index())
@@ -348,10 +354,45 @@ func (thisRef *deckWindow) hooks() appui.Hooks {
 		},
 		Checked: map[string]func() bool{
 			"slideshow.presenter": func() bool { return thisRef.app.state.Settings.Presenter },
+			"view.sorter":         func() bool { return thisRef.sorter != nil },
+			"view.normal":         func() bool { return thisRef.sorter == nil },
 			"view.menubar":        func() bool { return thisRef.ui.Ribbon.Prefs().MenuBar },
 		},
-		Enabled: map[string]func() bool{"chart.editdata": func() bool { _, ok := thisRef.selectedChart(); return ok }, "file.new": always, "file.open": always, "file.options": always, "view.menubar": always,
+		Enabled: map[string]func() bool{"chart.editdata": func() bool { _, ok := thisRef.selectedChart(); return ok }, "view.sorter": always, "view.normal": always, "file.new": always, "file.open": always, "file.options": always, "view.menubar": always,
 			"slideshow.presenter": always, "slideshow.setup": always},
+	}
+}
+
+// setSorter shows the slide sorter in the canvas's place, or the Normal
+// view again on the slide the sorter showed.
+func (thisRef *deckWindow) setSorter(on bool) {
+	if thisRef.view == nil || on == (thisRef.sorter != nil) {
+		return
+	}
+	thisRef.canvas.ClearChildren()
+	if on {
+		thisRef.mirror.Editor.Select()
+		thisRef.sorter = newSorterView(thisRef)
+		thisRef.canvas.AddFlex(thisRef.sorter, 1)
+		thisRef.window.RequestFocus(thisRef.sorter)
+	} else {
+		thisRef.sorter = nil
+		thisRef.canvas.AddFlex(thisRef.view, 1)
+		thisRef.window.RequestFocus(thisRef.view)
+	}
+	thisRef.shell.RequestLayout()
+	thisRef.refresh()
+}
+
+// either runs a clipboard command in the view shown: the sorter's on
+// slides, the Normal view's on shapes and text.
+func (thisRef *deckWindow) either(normal func(*slideView), sorter func(*sorterView)) func() {
+	return func() {
+		if thisRef.sorter != nil {
+			sorter(thisRef.sorter)
+			return
+		}
+		thisRef.withView(normal)
 	}
 }
 

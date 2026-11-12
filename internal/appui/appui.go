@@ -68,6 +68,8 @@ var own = []commands.Command{
 		Tip: "The selected chart's type, title and data"},
 	{ID: "slideshow.setup", Label: "Set Up Slide Show", Keywords: []string{"monitor", "screen", "projector", "display", "presenter"},
 		Tip: "The screen the slides show on, and the presenter view on another"},
+	{ID: "view.normal", Label: "Normal", Toggle: true, Keywords: []string{"view", "edit", "slides"}},
+	{ID: "view.sorter", Label: "Slide Sorter", Toggle: true, Keywords: []string{"view", "reorder", "overview", "grid", "thumbnails"}},
 	{ID: "view.notes", Label: "Notes", Toggle: true, Keywords: []string{"speaker", "notes pane"}},
 	{ID: "view.preview", Label: "Preview", Toggle: true, Keywords: []string{"picture", "image", "kitty", "sixel"}},
 	{ID: "view.menubar", Label: "Menu bar", Toggle: true, Layer: commands.Advanced, Keywords: []string{"classic", "menus"}},
@@ -379,6 +381,7 @@ func (thisRef *App) tabs() []*ribbon.Tab {
 		group("setup", "Set Up", B(btn("slideshow.setup", "S")), B(tog("slideshow.presenter", "V")), B(tog("slideshow.hide", "H"))),
 	))
 	tabs = append(tabs, tab(&ribbon.Tab{ID: "view", Label: "View", KeyTip: "W"},
+		group("views", "Presentation Views", B(tog("view.normal", "L")), B(tog("view.sorter", "I"))),
 		group("show", "Show", B(tog("view.notes", "N")), B(tog("view.preview", "P"))),
 		group("window", "Window", tog("view.menubar", "MB")),
 	))

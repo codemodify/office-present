@@ -493,6 +493,14 @@ func TestCopyShapes(t *testing.T) {
 	if n := strings.Count(string(m.e.Doc.Deck.Canonical()), "shape=arrow"); n != 2 {
 		t.Fatalf("%d arrows after the paste", n)
 	}
+	slides, err := s.CopyShapes(ctx, deckapi.CopyInput{Session: session.ID, Slides: []int{0}})
+	if err != nil || !bytes.Contains(slides.Native, []byte(`"slides"`)) {
+		t.Fatalf("the slide copied: %s, %v", slides.Native, err)
+	}
+	m.edit(t, s, session.ID, deckapi.EditInput{Command: deckapi.CommandPasteSlides, Data: slides.Native})
+	if m.e.Count() != 2 {
+		t.Fatalf("%d slides after the paste", m.e.Count())
+	}
 	empty, err := s.CopyShapes(ctx, deckapi.CopyInput{Session: session.ID, Place: deckapi.Place{Slide: 0}})
 	if err != nil || len(empty.Native) != 0 {
 		t.Fatalf("nothing selected copied %d bytes: %v", len(empty.Native), err)

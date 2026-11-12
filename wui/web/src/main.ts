@@ -17,7 +17,7 @@
 import { connect, NotConnectedError, RemoteError, type Status } from "app-client-typescript";
 import {
 	CommandAnimate, CommandBackspace, CommandCut, CommandDelete, CommandEnter, CommandGeometry, CommandLayout, CommandLineBreak, CommandLink,
-	CommandChart, CommandChartData, CommandMoveSlide, CommandNewSlide, CommandNudge, CommandPaste, CommandPasteShapes, CommandPicture, CommandSection, CommandShape, CommandShapes, CommandSize,
+	CommandChart, CommandChartData, CommandMoveSlide, CommandNewSlide, CommandNudge, CommandPaste, CommandPasteShapes, CommandPasteSlides, CommandPicture, CommandSection, CommandShape, CommandShapes, CommandSize,
 	CodeNeedsPassword, CodeWrongPassword,
 	CommandTab, CommandTable, CommandTableCells, CommandTheme, CommandTransition, CommandTransitionAll, CommandType, newPresentations, presentationsStates,
 	ShowBlack, ShowEnd, ShowGoTo, ShowNext, ShowPause, ShowPrev, ShowReset, ShowResume, ShowStart, ShowWhite, Stale, StateEvent, Unsaved,
@@ -281,6 +281,25 @@ async function renderRail(): Promise<void> {
 		}
 		button.append(n, img);
 		button.addEventListener("click", () => goTo(i));
+		button.addEventListener("dblclick", () => { if (sorter) setSorter(false); });
+		button.draggable = true;
+		button.addEventListener("dragstart", (event) => {
+			goTo(i);
+			event.dataTransfer?.setData("text/x-office-present-slide", String(i));
+			if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
+		});
+		button.addEventListener("dragover", (event) => {
+			if (!event.dataTransfer?.types.includes("text/x-office-present-slide")) return;
+			event.preventDefault();
+			button.classList.add("drop");
+		});
+		button.addEventListener("dragleave", () => button.classList.remove("drop"));
+		button.addEventListener("drop", (event) => {
+			button.classList.remove("drop");
+			const from = Number(event.dataTransfer?.getData("text/x-office-present-slide"));
+			event.preventDefault();
+			if (!Number.isNaN(from) && from === slide) moveSlide(i);
+		});
 		buttons.push(button);
 	});
 	rail.replaceChildren(...buttons);
@@ -631,6 +650,10 @@ async function send(command: string, extra: Partial<EditInput>, place: Place, re
 		}
 		view = await api.View({ session: current, slide });
 		if (view.slides?.map((s) => s.id).join(",") !== before) staleAll = true;
+		// a table's cells and a chart's data are edited in a dialog, not
+		// in place: the caret the daemon put in a new table's first cell
+		// leaves the table selected here
+		if (editing && (view.shapes?.[editing.shape]?.table || view.shapes?.[editing.shape]?.chart)) editing = null;
 		await renderStage();
 		if (editing && touched === mark) placeSelection(editing.element, result.place.selection);
 		if (touched === mark && (wasNotes || result.place.notes)) {
@@ -737,6 +760,38 @@ async function copyShapes(cut: boolean): Promise<void> {
 	if (cut) edit(CommandShapes);
 }
 
+// copiedSlides is the app's form of the slides copied last in this page.
+let copiedSlides = "";
+
+// copySlides copies the shown slide (the sorter's Ctrl+C): kept here and
+// put on the system's clipboard as HTML carrying it, with its picture;
+// cut then deletes it.
+async function copySlides(cut: boolean): Promise<void> {
+	if (!api || !current) return;
+	await queue;
+	const clip = await api.CopyShapes({ session: current, place: currentPlace(), slides: [slide] });
+	if (!clip.native) return;
+	copiedSlides = clip.native;
+	const html = `<p data-office-present-slides="${clip.native}">Slide copied from Present</p>`;
+	try {
+		await navigator.clipboard.write([new ClipboardItem({ "text/html": new Blob([html], { type: "text/html" }) })]);
+	} catch {
+		// the page's own copy still pastes here
+	}
+	if (cut && (view?.slides?.length ?? 0) > 1) edit("home.deleteslide");
+}
+
+// a paste in the sorter: slides copied from Present, after the shown one
+document.addEventListener("paste", (event) => {
+	if (mode !== "edit" || !sorter || !current) return;
+	const html = event.clipboardData?.getData("text/html") ?? "";
+	const carried = /data-office-present-slides="([A-Za-z0-9+/=]+)"/.exec(html)?.[1] ?? (html ? "" : copiedSlides);
+	event.preventDefault();
+	event.stopImmediatePropagation();
+	if (carried) edit(CommandPasteSlides, { data: carried });
+	else toast("The sorter pastes slides; shapes paste in the Normal view");
+}, true);
+
 // a paste with no caret in a text: shapes copied from Present (from the
 // HTML that carries them, else the page's own copy), else a picture
 // another program copied
@@ -789,6 +844,26 @@ document.addEventListener("keydown", (event) => {
 	if (inText) return; // the text's own keys
 	const target = event.target as HTMLElement;
 	if (target.closest("input, select, textarea")) return;
+	if (sorter) {
+		const n = view?.slides?.length ?? 0, cols = sorterColumns();
+		const by: Record<string, number> = { arrowleft: -1, arrowright: 1, arrowup: -cols, arrowdown: cols, home: -slide, end: n - 1 - slide };
+		const plain = name.replace(/^ctrl\+/, "");
+		if (plain in by) {
+			event.preventDefault();
+			if (name.startsWith("ctrl+")) moveSlide(slide + by[plain]);
+			else goTo(Math.max(0, Math.min(n - 1, slide + by[plain])));
+		} else if (name === "delete" || name === "backspace") {
+			event.preventDefault();
+			if (n > 1) edit("home.deleteslide");
+		} else if (name === "enter") {
+			event.preventDefault();
+			setSorter(false);
+		} else if (name === "ctrl+c" || name === "ctrl+x") {
+			event.preventDefault();
+			void copySlides(name === "ctrl+x").catch(failed);
+		}
+		return;
+	}
 	const step = event.ctrlKey ? 1 : 6;
 	switch (name) {
 		case "arrowleft": case "arrowright": case "arrowup": case "arrowdown":
@@ -1062,8 +1137,52 @@ function groups(): Item[][] {
 				[{ id: "slideshow.presenter", label: "Presenter view", title: "Presenter view in a new window, or on a phone (Alt+F5)", basic: true, run: openPresenter, enabled: has },
 					{ id: "slideshow.hide", label: "Hide slide", basic: true, run: () => edit("slideshow.hide"), checked: () => !!info()?.hidden, enabled: has }],
 			];
+		case "view":
+			return [
+				[{ id: "view.normal", label: "Normal", basic: true, run: () => setSorter(false), checked: () => !sorter, enabled: has },
+					{ id: "view.sorter", label: "Slide sorter", basic: true, run: () => setSorter(true), checked: () => sorter, enabled: has }],
+			];
 	}
 	return [];
+}
+
+// sorter: View > Slide sorter (office-ux.md 5.5 task 4): the slides'
+// thumbnails as a grid filling the page; a click shows a slide, a drag
+// puts it elsewhere, the arrows show one, Ctrl+arrows move it, Delete
+// deletes it, Ctrl+D duplicates it, Enter or a double click opens it.
+let sorter = false;
+
+function setSorter(on: boolean): void {
+	sorter = on;
+	$("work").classList.toggle("sorter", on);
+	if (on) {
+		selected = [];
+		stopEditing();
+		$("rail").tabIndex = -1;
+		$("rail").focus();
+	} else {
+		void renderStage();
+	}
+	renderRibbon();
+	void renderRail();
+}
+
+// sorterColumns is how many thumbnails a row of the sorter holds.
+function sorterColumns(): number {
+	const thumbs = [...$("rail").querySelectorAll<HTMLElement>(".thumb")];
+	if (thumbs.length < 2) return 1;
+	const top = thumbs[0].offsetTop;
+	const n = thumbs.findIndex((t) => t.offsetTop !== top);
+	return n < 0 ? thumbs.length : n;
+}
+
+// moveSlide moves the shown slide to another place (after the slide
+// shown is the one moved).
+function moveSlide(to: number): void {
+	const n = view?.slides?.length ?? 0;
+	to = Math.max(0, Math.min(n - 1, to));
+	if (to === slide) return;
+	edit(CommandMoveSlide, { by: to - slide });
 }
 
 function renderTabs(): void {

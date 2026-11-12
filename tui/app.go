@@ -51,6 +51,7 @@ type tuiApp struct {
 type deckView struct {
 	mirror *mirror.Mirror
 	view   *slideView
+	sorter *sorterView // View > Slide Sorter, while it shows
 }
 
 func newTUIApp(app *ui.App, files []string) *tuiApp {
@@ -191,8 +192,30 @@ func (thisRef *tuiApp) showDeck(s deckapi.Session) {
 // place puts a deck's view in the canvas and the focus on it.
 func (thisRef *tuiApp) place(d *deckView) {
 	thisRef.canvas.Clear()
+	if d.sorter != nil {
+		thisRef.canvas.Add(d.sorter)
+		d.sorter.Focus()
+		return
+	}
 	thisRef.canvas.Add(d.view)
 	d.view.Focus()
+}
+
+// setSorter shows the slide sorter in the deck's place, or its Normal
+// view again on the slide the sorter showed.
+func (thisRef *tuiApp) setSorter(on bool) {
+	d := thisRef.current
+	if d == nil || d.view == nil || on == (d.sorter != nil) {
+		return
+	}
+	if on {
+		d.mirror.Editor.Select()
+		d.sorter = newSorterView(d.mirror, func() { thisRef.setSorter(false) })
+	} else {
+		d.sorter = nil
+	}
+	thisRef.place(d)
+	thisRef.refresh()
 }
 
 // refresh shows the deck's state: the bars, the status line, the
@@ -421,8 +444,12 @@ func (thisRef *tuiApp) hooks() appui.Hooks {
 				}
 			},
 			"view.menubar": func() { thisRef.ui.Ribbon.SetMenuBar(!thisRef.ui.Ribbon.Prefs().MenuBar) },
+			"view.sorter":  func() { thisRef.setSorter(thisRef.current == nil || thisRef.current.sorter == nil) },
+			"view.normal":  func() { thisRef.setSorter(false) },
 		},
-		Checked: map[string]func() bool{"view.menubar": func() bool { return thisRef.ui.Ribbon.Prefs().MenuBar }},
+		Checked: map[string]func() bool{"view.menubar": func() bool { return thisRef.ui.Ribbon.Prefs().MenuBar },
+			"view.sorter": func() bool { return thisRef.current != nil && thisRef.current.sorter != nil },
+			"view.normal": func() bool { return thisRef.current == nil || thisRef.current.sorter == nil }},
 		Enabled: map[string]func() bool{"file.new": always, "file.open": always, "file.options": always, "view.menubar": always},
 	}
 }

@@ -438,6 +438,13 @@ func (thisRef *Service) CopyShapes(_ context.Context, in deckapi.CopyInput) (dec
 	if err != nil {
 		return deckapi.ShapesClip{}, err
 	}
+	if len(in.Slides) > 0 {
+		clip, err := edits.CopySlides(s.editor, in.Slides...)
+		if err != nil || clip == nil {
+			return deckapi.ShapesClip{}, err
+		}
+		return deckapi.ShapesClip{Native: clip.Encode()}, nil
+	}
 	in.Place.Text, in.Place.Notes = false, false
 	edits.Put(s.editor, in.Place, false)
 	clip, err := edits.CopyShapes(s.editor)

@@ -147,3 +147,78 @@ func TestCopyPasteShapes(t *testing.T) {
 		t.Fatal("text read as shapes")
 	}
 }
+
+// TestCopyPasteSlides: two slides (one with an animated box, a picture and
+// a chart) copied and pasted after the shown one, every id new, the
+// animation following its box, the pictures and the workbook along; into
+// another deck too; one undo step.
+func TestCopyPasteSlides(t *testing.T) {
+	d, err := templates.New("harbour")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := newPair(t, d)
+	m := p.mirror
+	m.Go(1)
+	p.must(deckapi.EditInput{Command: deckapi.CommandShape, Text: "star", Reselect: true})
+	p.must(deckapi.EditInput{Command: deckapi.CommandAnimate, Text: "fade"})
+	p.must(deckapi.EditInput{Command: deckapi.CommandPicture, Data: pngBytes(30, 20), Name: "logo.png", Text: "Logo"})
+	p.must(deckapi.EditInput{Command: deckapi.CommandChart, Text: "bar"})
+	clip, err := CopySlides(m, 1, 2)
+	if err != nil || clip == nil || len(clip.Slides) != 2 || len(clip.Media) != 2 || len(clip.Parts) != 2 {
+		t.Fatalf("copied %v slides, %v media, %v part files: %v", len(clip.Slides), len(clip.Media), len(clip.Parts), err)
+	}
+	count := m.Count()
+	m.Go(3)
+	p.must(deckapi.EditInput{Command: deckapi.CommandPasteSlides, Data: clip.Encode(), Reselect: true})
+	if m.Count() != count+2 || m.Index() != 4 {
+		t.Fatalf("after the paste: %d slides, showing %d", m.Count(), m.Index()+1)
+	}
+	pasted := m.Doc.Deck.Slides[4]
+	ids := map[string]bool{}
+	for _, s := range m.Doc.Deck.Slides {
+		if ids[s.ID()] {
+			t.Fatalf("slide id %s twice", s.ID())
+		}
+		ids[s.ID()] = true
+	}
+	if len(pasted.Steps) != 1 {
+		t.Fatalf("the animation did not come: %d steps", len(pasted.Steps))
+	}
+	if sh, _ := pasted.Find(pasted.Steps[0].On()); sh == nil {
+		t.Fatalf("the animation points at %q, not on its slide", pasted.Steps[0].On())
+	}
+	if orig := m.Doc.Deck.Slides[1]; orig.Steps[0].On() == pasted.Steps[0].On() {
+		t.Fatal("the pasted box kept the original's id")
+	}
+	if err := p.daemon.Undo(); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Undo(); err != nil {
+		t.Fatal(err)
+	}
+	p.same("undo")
+	if m.Count() != count {
+		t.Fatalf("undo left %d slides", m.Count())
+	}
+	other, _ := templates.New("paper")
+	q := newPair(t, other)
+	q.must(deckapi.EditInput{Command: deckapi.CommandPasteSlides, Data: clip.Encode(), Reselect: true})
+	text := string(q.mirror.Doc.Deck.Canonical())
+	src := embedSrc(text)
+	if src == "" || !q.mirror.Doc.Bundle.Has(src+"/sheets/data.grid") || !q.daemon.Doc.Bundle.Has(src+"/sheets/data.grid") {
+		t.Fatalf("the chart's workbook did not come along (%q)", src)
+	}
+	read := false
+	for _, sh := range q.mirror.Doc.Deck.Slides[1].Shapes {
+		if _, ok := ChartOf(q.mirror.Doc.Bundle, sh); ok {
+			read = true
+		}
+	}
+	if !read {
+		t.Fatal("the pasted chart does not read")
+	}
+	if err := p.do(deckapi.EditInput{Command: deckapi.CommandPasteShapes, Data: clip.Encode()}); err == nil {
+		t.Fatal("slides pasted as shapes")
+	}
+}

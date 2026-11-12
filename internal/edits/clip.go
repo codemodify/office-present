@@ -33,8 +33,12 @@ const ClipMIME = "application/x-office-present-shapes+json"
 // little down and right of the originals).
 type Clip struct {
 	Slide string            `json:"slide,omitempty"`
-	Boxes []string          `json:"boxes"`
+	Boxes []string          `json:"boxes,omitempty"`
 	Media map[string][]byte `json:"media,omitempty"`
+	// Slides are whole slides copied (the sorter's, the thumbnails'),
+	// Parts the files of the chart workbooks they embed.
+	Slides []string          `json:"slides,omitempty"`
+	Parts  map[string][]byte `json:"parts,omitempty"`
 }
 
 // Encode is the clip as the clipboard carries it.
@@ -49,8 +53,8 @@ func DecodeClip(data []byte) (*Clip, error) {
 	if err := json.Unmarshal(data, &c); err != nil {
 		return nil, fmt.Errorf("not shapes copied from Present: %w", err)
 	}
-	if len(c.Boxes) == 0 {
-		return nil, errors.New("no shapes to paste")
+	if len(c.Boxes) == 0 && len(c.Slides) == 0 {
+		return nil, errors.New("nothing to paste")
 	}
 	return &c, nil
 }
@@ -159,29 +163,13 @@ func PasteShapes(e *slideedit.Editor, data []byte) error {
 	if err != nil {
 		return err
 	}
-	var list []ops.Op
-	// the pictures: named as add-media will name them
-	existing := map[string][]byte{}
-	for _, name := range e.Doc.Bundle.Names() {
-		if strings.HasPrefix(name, "media/") {
-			if b, err := e.Doc.Bundle.Bytes(name); err == nil {
-				existing[name] = b
-			}
-		}
+	if len(c.Boxes) == 0 {
+		return errors.New("no shapes to paste (slides paste in the slide sorter)")
 	}
-	rename := map[string]string{}
-	for _, old := range sortedKeys(c.Media) {
-		b := c.Media[old]
-		original := digestSuffix.ReplaceAllString(strings.TrimPrefix(old, "media/"), "$1")
-		name, reused, err := media.Name(original, "", b, existing)
-		if err != nil {
-			return fmt.Errorf("a picture of the shapes: %w", err)
-		}
-		if !reused {
-			existing[name] = b
-			list = append(list, &ops.AddMedia{Bytes: b, Original: original})
-		}
-		rename[old] = name
+	// the pictures: named as add-media will name them
+	list, rename, err := clipMedia(e, c.Media)
+	if err != nil {
+		return err
 	}
 	// new ids, numbered past every id the deck uses
 	used := e.Doc.Deck.IDsInUse()
@@ -360,3 +348,142 @@ func ShapesPicture(e *slideedit.Editor, format string) ([]byte, error) {
 	return out.Bytes(), err
 }
 
+
+// Slides copied: a clip whose Slides hold each slide's Djot (its id, its
+// boxes' ids and their animations' references renumbered when pasted).
+
+// onAttr finds an animation step's reference: on=b3.
+var onAttr = regexp.MustCompile(`\bon=([A-Za-z_][\w-]*)`)
+
+// CopySlides are slides as a clip (their pictures with them).
+func CopySlides(e *slideedit.Editor, indexes ...int) (*Clip, error) {
+	c := &Clip{}
+	for _, i := range indexes {
+		if i < 0 || i >= e.Count() {
+			continue
+		}
+		text := deckops.SlideText(e.Doc.Deck.Slides[i])
+		c.Slides = append(c.Slides, text)
+		for _, m := range mediaRef.FindAllStringSubmatch(text, -1) {
+			if data, err := e.Doc.Bundle.Bytes(m[1]); err == nil {
+				if c.Media == nil {
+					c.Media = map[string][]byte{}
+				}
+				c.Media[m[1]] = data
+			}
+		}
+		for _, m := range partRef.FindAllStringSubmatch(text, -1) {
+			for _, name := range e.Doc.Bundle.Names() {
+				if strings.HasPrefix(name, m[1]+"/") {
+					if data, err := e.Doc.Bundle.Bytes(name); err == nil {
+						if c.Parts == nil {
+							c.Parts = map[string][]byte{}
+						}
+						c.Parts[name] = data
+					}
+				}
+			}
+		}
+	}
+	if len(c.Slides) == 0 {
+		return nil, nil
+	}
+	return c, nil
+}
+
+// partRef finds an embed's workbook in the deck: src="parts/...".
+var partRef = regexp.MustCompile(`src="(parts/[^"]+)"`)
+
+// PasteSlides adds a clip's slides after the shown one, as one undo step,
+// and shows the first: every id new (the slides', their boxes', their
+// animations' references), their pictures added where the deck lacks
+// them, their charts' workbooks with them.
+func PasteSlides(e *slideedit.Editor, data []byte) error {
+	var c Clip
+	if err := json.Unmarshal(data, &c); err != nil || len(c.Slides) == 0 {
+		return errors.New("no slides copied from Present to paste")
+	}
+	list, rename, err := clipMedia(e, c.Media)
+	if err != nil {
+		return err
+	}
+	for name, b := range c.Parts { // named by their contents: the same bytes again
+		if !e.Doc.Bundle.Has(name) {
+			if err := e.Doc.Bundle.Set(name, b); err != nil {
+				return err
+			}
+		}
+	}
+	used := e.Doc.Deck.IDsInUse()
+	n := len(e.Doc.Deck.Slides)
+	fresh := func(prefix string) string {
+		for n++; used[prefix+strconv.Itoa(n)]; n++ {
+		}
+		id := prefix + strconv.Itoa(n)
+		used[id] = true
+		return id
+	}
+	at := e.Index() + 1
+	for k, text := range c.Slides {
+		for old, name := range rename {
+			text = strings.ReplaceAll(text, "]("+old+")", "]("+name+")")
+		}
+		ids := map[string]string{}
+		text = idAttr.ReplaceAllStringFunc(text, func(m string) string {
+			old := m[2:]
+			prefix := "b"
+			if len(ids) == 0 {
+				prefix = "s" // the slide's own id comes first
+			}
+			id := fresh(prefix)
+			ids[old] = id
+			return "{#" + id
+		})
+		text = onAttr.ReplaceAllStringFunc(text, func(m string) string {
+			if id, ok := ids[m[3:]]; ok {
+				return "on=" + id
+			}
+			return m
+		})
+		if !strings.HasPrefix(text, "{#") { // a slide with no id: give it one
+			id := fresh("s")
+			text = "{#" + id + "}\n" + text
+			ids[""] = id
+		}
+		list = append(list, &deckops.AddSlide{At: at + k, Slide: text})
+	}
+	if err := batch(e, list); err != nil {
+		return err
+	}
+	e.Go(min(at, e.Count()-1))
+	return nil
+}
+
+// clipMedia are the ops adding a clip's pictures the deck lacks, and the
+// names they get.
+func clipMedia(e *slideedit.Editor, m map[string][]byte) ([]ops.Op, map[string]string, error) {
+	existing := map[string][]byte{}
+	for _, name := range e.Doc.Bundle.Names() {
+		if strings.HasPrefix(name, "media/") {
+			if b, err := e.Doc.Bundle.Bytes(name); err == nil {
+				existing[name] = b
+			}
+		}
+	}
+	var list []ops.Op
+	rename := map[string]string{}
+	for _, old := range sortedKeys(m) {
+		b := m[old]
+		original := digestSuffix.ReplaceAllString(strings.TrimPrefix(old, "media/"), "$1")
+		name, reused, err := media.Name(original, "", b, existing)
+		if err != nil {
+			return nil, nil, fmt.Errorf("a picture of the clip: %w", err)
+		}
+		if !reused {
+			existing[name] = b
+			list = append(list, &ops.AddMedia{Bytes: b, Original: original})
+		}
+		rename[old] = name
+	}
+	return list, rename, nil
+}

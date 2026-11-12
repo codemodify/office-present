@@ -51,6 +51,7 @@ export interface ConvertResult {
 export interface CopyInput {
 	session: string;
 	place: Place;
+	slides?: number[] | null;
 }
 
 export interface EditInput {
@@ -496,6 +497,7 @@ export const CommandNextCell = "nextcell";
 export const CommandTableCells = "tablecells";
 export const CommandChart = "chart";
 export const CommandChartData = "chartdata";
+export const CommandPasteSlides = "pasteslides";
 export const CommandPasteShapes = "pasteshapes";
 export const Stale = "stale";
 export const Unsaved = "unsaved";

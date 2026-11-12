@@ -734,3 +734,70 @@ func TestChart(t *testing.T) {
 	})
 	shot(t, application, w.window, "gui-chart-edited")
 }
+
+// TestSorter: View > Slide Sorter shows the slides in a grid; the arrows
+// show a slide, Ctrl+Right moves it, a drag puts the first last, Ctrl+D
+// duplicates, Delete deletes, Ctrl+C and Ctrl+V copy and paste a slide
+// (its picture on the clipboard too), Ctrl+X cuts one, all in the daemon's
+// deck; Enter opens the slide in the Normal view.
+func TestSorter(t *testing.T) {
+	application, app, s := start(t)
+	w := app.order[0]
+	application.Post(func() { app.newDeck("harbour") })
+	wait(t, application, "the theme's deck", func() bool { return len(app.order) == 2 && app.order[1].mirror.Ready() && app.order[1].view != nil })
+	w = app.order[1]
+	reg := w.ui.Registry
+	if err := reg.Run("view.sorter", commands.ViaButton); err != nil {
+		t.Fatal(err)
+	}
+	if w.sorter == nil || !reg.Get("view.sorter").IsChecked() {
+		t.Fatal("no sorter")
+	}
+	shot(t, application, w.window, "gui-sorter")
+	e := w.mirror.Editor
+	id := w.mirror.Session.ID
+	titles := func() []string {
+		var out []string
+		for _, sl := range e.Doc.Deck.Slides {
+			out = append(out, sl.Title())
+		}
+		return out
+	}
+	first := titles()
+	w.window.Press(platform.KeyRight)
+	if e.Index() != 1 {
+		t.Fatalf("Right: slide %d", e.Index()+1)
+	}
+	w.window.Press(platform.KeyRight, platform.ModCtrl)
+	wait(t, application, "the slide moved", func() bool { return !w.mirror.Syncing() && e.Index() == 2 && titles()[2] == first[1] })
+	// a drag: the first slide to the end
+	c0, c3 := w.sorter.cell(0), w.sorter.cell(3)
+	w.sorter.show(0)
+	drag(application, w.window, w.sorter, paint2d.Pt(c0.Min.X+c0.Dx()/2, c0.Min.Y+c0.Dy()/2), c3.Min.X-c0.Min.X+c3.Dx()*0.4, c3.Min.Y-c0.Min.Y)
+	wait(t, application, "the first slide dragged last", func() bool { return !w.mirror.Syncing() && titles()[3] == first[0] })
+	w.window.Press(platform.KeyD, platform.ModCtrl)
+	wait(t, application, "duplicated", func() bool { return !w.mirror.Syncing() && e.Count() == 5 })
+	w.window.Press(platform.KeyDelete)
+	wait(t, application, "deleted", func() bool { return !w.mirror.Syncing() && e.Count() == 4 })
+	wait(t, application, "the daemon alike", func() bool {
+		text := deckText(t, s, id)
+		return strings.Index(text, "## "+first[1]) < strings.Index(text, "# "+first[0]) && strings.Count(text, ":::: slide") == 4
+	})
+	// the slide copied (with its picture for other programs) and pasted after it
+	w.window.Press(platform.KeyC, platform.ModCtrl)
+	if data, ok := app.clipboard.GetItem("image/png"); !ok || len(data) == 0 {
+		t.Fatal("no picture of the slide on the clipboard")
+	}
+	copied := e.Slide().Title()
+	w.window.Press(platform.KeyV, platform.ModCtrl)
+	wait(t, application, "the slide pasted", func() bool {
+		return !w.mirror.Syncing() && e.Count() == 5 && e.Slide().Title() == copied && strings.Count(deckText(t, s, id), ":::: slide") == 5
+	})
+	w.window.Press(platform.KeyX, platform.ModCtrl)
+	wait(t, application, "the slide cut", func() bool { return !w.mirror.Syncing() && e.Count() == 4 })
+	at := e.Index()
+	w.window.Press(platform.KeyReturn)
+	if w.sorter != nil || e.Index() != at {
+		t.Fatal("Enter did not open the slide in the Normal view")
+	}
+}

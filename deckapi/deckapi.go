@@ -66,7 +66,8 @@ type Presentations interface {
 	Picture(ctx context.Context, in PictureInput) (Picture, error)
 	// Edit applies an editing command at a place (Command's names).
 	Edit(ctx context.Context, in EditInput) (EditResult, error)
-	// CopyShapes copies the shapes selected at a place: the app's own
+	// CopyShapes copies the shapes selected at a place (or the slides
+	// named): the app's own
 	// form (CommandPasteShapes pastes it, here or in another deck, with
 	// its pictures) and pictures of them for other programs. Nothing
 	// changes.
@@ -309,6 +310,7 @@ const (
 	CommandTableCells    = "tablecells"    // the selected box's table's cells set to Text, JSON rows of cells' text (a cell's marks kept where its text is unchanged)
 	CommandChart         = "chart"         // a chart of type Text (column, bar, line, pie) with sample data as a box in the middle
 	CommandChartData     = "chartdata"     // the selected chart's type, title and data set to Text, JSON ({"type", "title", "rows"}: the series' names first, then a row a category)
+	CommandPasteSlides   = "pasteslides"   // Data: slides copied (CopyShapes' Native with Slides) added after the shown slide, the first shown
 	CommandPasteShapes   = "pasteshapes"   // Data: shapes copied (CopyShapes' Native) added on the shown slide, selected
 )
 
@@ -348,6 +350,9 @@ type ChartData struct {
 type CopyInput struct {
 	Session string `json:"session"`
 	Place   Place  `json:"place"`
+	// Slides, when given, copies these slides (by index) in place of the
+	// shapes: the sorter's copy (CommandPasteSlides pastes it).
+	Slides []int `json:"slides,omitempty"`
 }
 
 // ShapesClip is shapes copied: Native for CommandPasteShapes (empty when

@@ -317,6 +317,9 @@ func Apply(e *slideedit.Editor, registry *Commands, in deckapi.EditInput) error 
 	case deckapi.CommandTableCells:
 		e.StopEditing()
 		return setTable(e, in.Text)
+	case deckapi.CommandPasteSlides:
+		e.StopEditing()
+		return PasteSlides(e, in.Data)
 	case deckapi.CommandPasteShapes:
 		e.StopEditing()
 		return PasteShapes(e, in.Data)

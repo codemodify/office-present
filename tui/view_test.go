@@ -363,3 +363,44 @@ func TestChart(t *testing.T) {
 		t.Fatal("Edit Data offered in the terminal, which has no dialog for it")
 	}
 }
+
+// TestSorter: View > Slide Sorter shows the slides as cards; Right shows
+// the next, Ctrl+Right moves it, Ctrl+D duplicates, Delete deletes, all in
+// the daemon's deck; Enter opens the slide in the Normal view.
+func TestSorter(t *testing.T) {
+	d, app, s := start(t, 120, nil, false)
+	id := app.current.mirror.Session.ID
+	d.App.Do(func() { app.newDeck("harbour") })
+	wait(t, d, "the theme's deck", func() bool {
+		return app.current != nil && app.current.mirror.Session.ID != id && app.current.view != nil && app.current.mirror.Ready()
+	})
+	if err := app.ui.Registry.Run("view.sorter", commands.ViaButton); err != nil {
+		t.Fatal(err)
+	}
+	screen := shot(t, d, "tui-sorter")
+	if app.current.sorter == nil || !strings.Contains(screen, "Agenda") || !strings.Contains(screen, "Questions") {
+		t.Fatalf("the sorter:\n%s", screen)
+	}
+	e := app.current.mirror.Editor
+	id = app.current.mirror.Session.ID
+	d.Press("right")
+	if e.Index() != 1 {
+		t.Fatalf("Right: slide %d", e.Index()+1)
+	}
+	d.Press("ctrl+right")
+	d.Press("ctrl+d")
+	d.Press("delete")
+	d.Press("ctrl+c")
+	d.Press("ctrl+v")
+	wait(t, d, "the slide pasted", func() bool { return e.Count() == 5 })
+	d.Press("ctrl+x")
+	wait(t, d, "the daemon's deck", func() bool {
+		text := deckText(t, s, id)
+		return !app.current.mirror.Syncing() && strings.Index(text, "## Before and after") < strings.Index(text, "## Agenda") &&
+			strings.Count(text, ":::: slide") == 4
+	})
+	d.Press("enter")
+	if app.current.sorter != nil {
+		t.Fatal("Enter did not open the Normal view")
+	}
+}
