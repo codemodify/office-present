@@ -6,11 +6,63 @@ notes, transitions and builds, present with a presenter view, open and
 save PowerPoint (.pptx) and OpenDocument (.odp) files, export PDF
 (slides, handouts, notes pages) and pictures (PNG, SVG). Its own format,
 .xdeck, is a zip of readable text files (office-shared's native family:
-slides in a Djot dialect, layouts and themes in a CSS subset).
+slides in a Djot dialect, layouts and themes in a CSS subset), so a deck
+diffs and merges like source.
+
+It is one program per role, as every suite app:
 
 | program | what |
 |---|---|
 | `office-presentd` | the daemon: it owns the open decks, their undo history, recovery copies, files and slide shows; it converts files on the command line |
+| `office-present-gui` | the window (goframework's desktop-ui): ribbon, File backstage, thumbnails, slide canvas, notes; the show full screen with a presenter view |
+| `office-present-tui` | the terminal (terminal-ui): the same ribbon and commands, the slides as an outline and frames; it presents too, pictures where the terminal draws them (kitty, sixel), text otherwise |
+| `office-present-wui` | the web page, served on the loopback interface behind a launch link; the show full screen and a presenter page that works as a phone remote |
 
-See handover.md for the layout of the code, the checks and where it
+Every UI shows the same decks: an edit made in one shows in the others,
+undo works across them, and a slide show started in one is followed by
+all (a second window, a second terminal with `office-present-tui
+--presenter`, a browser).
+
+## Using it
+
+- Each UI starts the daemon when it is not running, and launches into a
+  blank deck (File > New has six themes: Plain, Harbour, Paper, Slate,
+  Meadow, Ember; Design > Themes changes a deck's).
+- **Basic** shows a simple ribbon; **Advanced** (Ctrl+Alt+A, Alt+A in a
+  terminal) adds Transitions and Animations and every tool, remembered
+  across runs, with an optional classic menu bar. Alt+Q searches every
+  command; Alt (F10 in a terminal) shows key tips.
+- Ctrl+M adds a slide, Ctrl+D duplicates it; Tab walks a slide's shapes,
+  Enter (or typing) edits one's text, Escape leaves it; arrows nudge a
+  box, Ctrl+Up and Ctrl+Down move a slide.
+- F5 presents from the beginning, Shift+F5 from the current slide:
+  Space, Enter or the arrows go on, Backspace goes back, a number then
+  Enter jumps, B and W blank the screen, P pauses the timer, Escape ends.
+- Ctrl+S saves a file in its own format (a .pptx stays a .pptx); a bar
+  says once what such a file holds that can't be written back exactly.
+  AutoSave is off; a recovery copy of unsaved changes is always kept and
+  offered after a crash.
+- Converting without opening:
+
+```
+office-presentd convert talk.pptx talk.pdf
+office-presentd convert --handouts 3 talk.odp handouts.pdf
+office-presentd convert --to png --out slides/ a.pptx b.odp
+```
+
+Formats: .xdeck, .pptx, .odp opened and saved; PDF, PNG and SVG
+exported. PowerPoint 97-2003 (.ppt) and Keynote files are listed for the
+release but office-shared does not read them yet: opening one says so.
+
+## Building
+
+Against the local goframework workspace and office-shared (go.work, from
+goframework.io's `tools/app-workspace.py` plus `go work use
+../office-shared`), offline:
+
+```
+GOPROXY=off go build ./daemon ./gui ./tui ./wui
+```
+
+See handover.md for the checks, the layout of the code and where it
 stands. Standard library, goframework and office-shared only.
