@@ -26,7 +26,6 @@ import (
 	"github.com/codemodify/office-shared/attr"
 	"github.com/codemodify/office-shared/deck"
 	"github.com/codemodify/office-shared/deckbundle"
-	"github.com/codemodify/office-shared/doc"
 	"github.com/codemodify/office-shared/media"
 	"github.com/codemodify/office-shared/ops"
 	"github.com/codemodify/office-shared/ops/deckops"
@@ -207,20 +206,6 @@ func intoText(e *slideedit.Editor) bool {
 	return e.Editing()
 }
 
-// ensureBlock gives an empty text a paragraph to type into. Workaround:
-// slideedit's Insert > Text box (and a box written with a blank body)
-// makes a box whose text has no block, where typing fails ("doc: bad
-// position: 1 not in 0..0"; reported in the handover).
-func ensureBlock(e *slideedit.Editor) error {
-	name := e.Text.Caret().C
-	c := e.Text.Container(name)
-	if c == nil || c.Len() > 0 {
-		return nil
-	}
-	at := docedit.Selection{Anchor: docedit.Pos{C: name, At: 1}, Head: docedit.Pos{C: name, At: 1}}
-	return e.Text.Do(&ops.InsertContent{C: name, At: 0, Content: &doc.Slice{Items: []doc.Item{{Block: &doc.Block{Type: doc.Para}}}}}, at)
-}
-
 var errNoText = errors.New("select a text box or a placeholder first")
 
 // Apply applies a command at the editor's place (Put first).
@@ -229,9 +214,6 @@ func Apply(e *slideedit.Editor, registry *Commands, in deckapi.EditInput) error 
 	needText := func(f func() error) error {
 		if !intoText(e) {
 			return errNoText
-		}
-		if err := ensureBlock(e); err != nil {
-			return err
 		}
 		return f()
 	}
@@ -252,9 +234,6 @@ func Apply(e *slideedit.Editor, registry *Commands, in deckapi.EditInput) error 
 				return e.DeleteSelected()
 			}
 			return errNoText
-		}
-		if err := ensureBlock(e); err != nil {
-			return err
 		}
 		switch in.Command {
 		case deckapi.CommandBackspace:
@@ -357,59 +336,14 @@ func Apply(e *slideedit.Editor, registry *Commands, in deckapi.EditInput) error 
 	return nil
 }
 
-// SlideText is a new slide's Djot of a layout, every slot of the layout
-// there to type into: the title, then its named slots, else the body,
-// each an empty paragraph. Workaround: slideedit's New slide (Ctrl+M)
-// writes the title alone, so a new slide's body cannot be typed into
-// (no shape holds it; reported in the handover).
-func SlideText(st *deck.Styles, id, layout string) string {
-	l, _ := st.Layout(layout)
-	var b strings.Builder
-	b.WriteString("{#" + id + " layout=" + layout + "}\n:::: slide\n")
-	heading := "## "
-	if layout == "title" {
-		heading = "# "
-	}
-	named := false
-	for _, slot := range l.Slots {
-		named = named || slot.Name != deck.Title && slot.Name != deck.Body
-	}
-	for _, slot := range l.Slots {
-		switch {
-		case slot.Name == deck.Title:
-			b.WriteString(heading + "\n\n")
-		case slot.Name == deck.Body:
-			if !named {
-				b.WriteString("[]{}\n\n")
-			}
-		default:
-			b.WriteString("::: " + slot.Name + "\n[]{}\n:::\n\n")
-		}
-	}
-	b.WriteString("::::\n")
-	return b.String()
-}
-
-// newSlide adds a slide of a layout (the shown slide's when none) after
-// the shown one and shows it.
+// newSlide adds a slide of a layout (the shown slide's when none; after
+// a title slide, title and content) after the shown one and shows it:
+// slideedit's AddSlide, every slot of the layout written to type into.
 func newSlide(e *slideedit.Editor, layout string) error {
-	if layout == "" {
-		// the shown slide's; after a title slide, title and content
-		// (PowerPoint's Ctrl+M)
-		layout = e.Slide().Layout()
-		if layout == "title" && e.Styles.Has("title-content") {
-			layout = "title-content"
-		}
-	}
-	if !e.Styles.Has(layout) {
+	if layout != "" && !e.Styles.Has(layout) {
 		return fmt.Errorf("the deck has no layout %q", layout)
 	}
-	at := e.Index() + 1
-	if err := do(e, &deckops.AddSlide{At: at, Slide: SlideText(e.Styles, e.Doc.Deck.NewSlideID(), layout)}); err != nil {
-		return err
-	}
-	e.Go(at)
-	return nil
+	return e.AddSlide(layout)
 }
 
 // Paste types text, its lines as paragraphs.

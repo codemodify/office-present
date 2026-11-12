@@ -169,7 +169,46 @@ func TestCommandsKeepBothAlike(t *testing.T) {
 	}
 }
 
-func TestEmptyNotesLeftOut(t *testing.T) {
+// TestLayingOutLeavesTheDeck: showing a slide and its notes for editing
+// changes nothing in the deck (office-shared 14f319e lays out a stand-in
+// for missing notes): the canonical text as it is, no Tidy.
+func TestLayingOutLeavesTheDeck(t *testing.T) {
+	d, err := templates.New("harbour")
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := string(d.Deck.Canonical())
+	e, err := Editor(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range d.Deck.Slides {
+		e.Go(i)
+	}
+	if after := string(d.Deck.Canonical()); after != before {
+		t.Fatalf("laying out changed the deck:\n%s", after)
+	}
+	// the second case formats.Tidy is kept for: the caret put in a
+	// slide's missing notes makes them (slideedit's EditNotes asks
+	// deckbundle for the container); left out of the hash and the files
+	e.Go(1)
+	hash := Hash(d)
+	e.EditNotes()
+	e.StopEditing()
+	if d.Deck.Slides[1].Notes == nil {
+		t.Log("the caret in the notes no longer makes them")
+	}
+	if Hash(d) != hash {
+		t.Fatal("the caret in the notes changed the hash")
+	}
+}
+
+// TestUndoneNotesLeftOut: notes typed then undone leave an empty notes
+// block in the deck (deckbundle makes the container on the first edit;
+// undo takes the typing back, not the container). formats.Tidy leaves it
+// out of what is written, compared and exported: the one case it is
+// kept for (pending the owner's choice; the handover's question).
+func TestUndoneNotesLeftOut(t *testing.T) {
 	d, err := formats.Blank()
 	if err != nil {
 		t.Fatal(err)
@@ -179,9 +218,21 @@ func TestEmptyNotesLeftOut(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	reg := For(e)
 	e.EditNotes()
+	if err := Apply(e, reg, deckapi.EditInput{Command: deckapi.CommandType, Text: "x"}); err != nil {
+		t.Fatal(err)
+	}
+	for e.Text.CanUndo() {
+		if err := e.Undo(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if e.Slide().Notes == nil {
+		t.Log("undo took the notes away: formats.Tidy is no longer needed")
+	}
 	if Hash(d) != before {
-		t.Fatal("showing the notes changed the deck")
+		t.Fatalf("undone notes changed the hash:\n%s", d.Deck.Canonical())
 	}
 	data, err := formats.Bundle(d)
 	if err != nil {
@@ -190,8 +241,43 @@ func TestEmptyNotesLeftOut(t *testing.T) {
 	if bytes.Contains(data, []byte("notes")) {
 		t.Fatal("empty notes written")
 	}
-	if e.Slide().Notes == nil {
-		t.Fatal("the editor's notes container went")
+}
+
+// TestNewSlideAndTextBox: Ctrl+M after a title slide is title and
+// content, its title and body typed into in both editors; a two-content
+// slide's left and right slots typed into; an empty text box typed into
+// (office-shared 14f319e, e6f3235: the app's workarounds dropped).
+func TestNewSlideAndTextBox(t *testing.T) {
+	d, err := formats.Blank()
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := newPair(t, d)
+	m := p.mirror
+	p.must(deckapi.EditInput{Command: deckapi.CommandNewSlide})
+	if m.Index() != 1 || m.Slide().Layout() != "title-content" {
+		t.Fatalf("Ctrl+M after a title slide: at %d, %q", m.Index(), m.Slide().Layout())
+	}
+	for i, text := range []string{"Costs", "Rent flat"} {
+		m.StopEditing()
+		m.Select(i)
+		p.must(deckapi.EditInput{Command: deckapi.CommandType, Text: text})
+	}
+	p.must(deckapi.EditInput{Command: deckapi.CommandNewSlide, Text: "two-content"})
+	n := len(m.Result.Shapes)
+	for i := 1; i < n; i++ {
+		m.StopEditing()
+		m.Select(i)
+		p.must(deckapi.EditInput{Command: deckapi.CommandType, Text: "side " + string(rune('A'+i))})
+	}
+	m.StopEditing()
+	p.must(deckapi.EditInput{Command: "insert.textbox"})
+	p.must(deckapi.EditInput{Command: deckapi.CommandType, Text: "a note"})
+	text := string(p.daemon.Doc.Deck.Canonical())
+	for _, want := range []string{"## Costs", "Rent flat", "side B", "side C", "a note"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("%q not in\n%s", want, text)
+		}
 	}
 }
 

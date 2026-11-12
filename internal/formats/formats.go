@@ -198,10 +198,16 @@ func FromBundle(data []byte) (*deckbundle.Document, error) {
 	return deckbundle.Open(b)
 }
 
-// Tidy leaves out the empty notes laying a slide out for editing gives
-// it (slideedit adds a notes container to the slide it shows), until the
-// function it returns puts them back: a deck is written, compared and
-// exported without them.
+// Tidy leaves out empty notes until the function it returns puts them
+// back: a deck is written, compared and exported without them.
+// Workaround, for what is left (laying out no longer adds notes since
+// office-shared 14f319e): notes typed then undone leave an empty notes
+// block (deckbundle makes the container on the first edit; undo takes
+// the typing back, not the container), and the caret put in a slide's
+// missing notes makes them (slideedit's EditNotes asks deckbundle for
+// the container). Kept pending the owner's choice
+// (handover.md's questions): office-shared's undo taking the container
+// back, or empty notes left out when written.
 func Tidy(d *deckbundle.Document) func() {
 	var emptied []*deck.Slide
 	for _, s := range d.Deck.Slides {
