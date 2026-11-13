@@ -24,7 +24,6 @@ import (
 	"github.com/codemodify/office-shared/bundle"
 	"github.com/codemodify/office-shared/deck"
 	"github.com/codemodify/office-shared/deckbundle"
-	"github.com/codemodify/office-shared/doc"
 	"github.com/codemodify/office-shared/ids"
 	"github.com/codemodify/office-shared/iwork"
 	"github.com/codemodify/office-shared/keep/report"
@@ -212,39 +211,8 @@ func FromBundle(data []byte) (*deckbundle.Document, error) {
 	return deckbundle.Open(b)
 }
 
-// Tidy leaves out empty notes until the function it returns puts them
-// back: a deck is written, compared and exported without them.
-// Workaround, for what is left (laying out no longer adds notes since
-// office-shared 14f319e): notes typed then undone leave an empty notes
-// block (deckbundle makes the container on the first edit; undo takes
-// the typing back, not the container), and the caret put in a slide's
-// missing notes makes them (slideedit's EditNotes asks deckbundle for
-// the container). Kept pending the owner's choice
-// (handover.md's questions): office-shared's undo taking the container
-// back, or empty notes left out when written.
-func Tidy(d *deckbundle.Document) func() {
-	var emptied []*deck.Slide
-	for _, s := range d.Deck.Slides {
-		if s.Notes != nil && s.NotesAttr.Empty() && s.Notes.Len() <= 1 {
-			emptied = append(emptied, s)
-		}
-	}
-	notes := make([]*doc.Container, len(emptied))
-	for i, s := range emptied {
-		notes[i], s.Notes = s.Notes, nil
-	}
-	return func() {
-		for i, s := range emptied {
-			if s.Notes == nil {
-				s.Notes = notes[i]
-			}
-		}
-	}
-}
-
 // Bundle is a deck's .xdeck bytes.
 func Bundle(d *deckbundle.Document) ([]byte, error) {
-	defer Tidy(d)()
 	if err := d.Save(); err != nil {
 		return nil, err
 	}
@@ -264,7 +232,6 @@ func Write(d *deckbundle.Document, format string, w io.Writer) error {
 
 // write writes a deck and returns the converter's report.
 func write(d *deckbundle.Document, format string, w io.Writer) (*report.Report, error) {
-	defer Tidy(d)()
 	switch format {
 	case XDeck:
 		if err := d.Save(); err != nil {
@@ -375,8 +342,7 @@ func Pictures(d *deckbundle.Document, format, folder, stem string, width int) ([
 // WriteFile writes a deck to a file in a format, atomically.
 func WriteFile(d *deckbundle.Document, format, path string) error {
 	if format == XDeck {
-		defer Tidy(d)()
-		if err := d.Save(); err != nil {
+			if err := d.Save(); err != nil {
 			return err
 		}
 		return d.Bundle.Save(path)

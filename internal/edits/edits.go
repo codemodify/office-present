@@ -599,11 +599,8 @@ func replaceSlide(e *slideedit.Editor, text string) error {
 }
 
 // Hash is the hash of a deck's canonical text and styles (FNV-64a, hex),
-// which the daemon and a mirror compare. Empty notes, which laying a
-// slide out for editing gives it, are left out.
+// which the daemon and a mirror compare.
 func Hash(d *deckbundle.Document) string {
-	restore := formats.Tidy(d)
-	defer restore()
 	h := fnv.New64a()
 	h.Write(d.Deck.Canonical())
 	h.Write([]byte{0})

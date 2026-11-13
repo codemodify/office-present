@@ -170,8 +170,8 @@ func TestCommandsKeepBothAlike(t *testing.T) {
 }
 
 // TestLayingOutLeavesTheDeck: showing a slide and its notes for editing
-// changes nothing in the deck (office-shared 14f319e lays out a stand-in
-// for missing notes): the canonical text as it is, no Tidy.
+// changes nothing in the deck (office-shared lays out deckbundle's
+// stand-in for missing notes): the canonical text as it is.
 func TestLayingOutLeavesTheDeck(t *testing.T) {
 	d, err := templates.New("harbour")
 	if err != nil {
@@ -188,27 +188,23 @@ func TestLayingOutLeavesTheDeck(t *testing.T) {
 	if after := string(d.Deck.Canonical()); after != before {
 		t.Fatalf("laying out changed the deck:\n%s", after)
 	}
-	// the second case formats.Tidy is kept for: the caret put in a
-	// slide's missing notes makes them (slideedit's EditNotes asks
-	// deckbundle for the container); left out of the hash and the files
+	// the caret put in a slide's missing notes makes nothing
 	e.Go(1)
 	hash := Hash(d)
 	e.EditNotes()
 	e.StopEditing()
-	if d.Deck.Slides[1].Notes == nil {
-		t.Log("the caret in the notes no longer makes them")
+	if d.Deck.Slides[1].Notes != nil {
+		t.Fatal("the caret in the notes made them")
 	}
 	if Hash(d) != hash {
 		t.Fatal("the caret in the notes changed the hash")
 	}
 }
 
-// TestUndoneNotesLeftOut: notes typed then undone leave an empty notes
-// block in the deck (deckbundle makes the container on the first edit;
-// undo takes the typing back, not the container). formats.Tidy leaves it
-// out of what is written, compared and exported: the one case it is
-// kept for (pending the owner's choice; the handover's question).
-func TestUndoneNotesLeftOut(t *testing.T) {
+// TestUndoneNotesGone: notes typed into a slide that had none, then
+// undone, are gone again (office-shared's History drops the notes its
+// first step made): the hash and the file as before (formats.Tidy gone).
+func TestUndoneNotesGone(t *testing.T) {
 	d, err := formats.Blank()
 	if err != nil {
 		t.Fatal(err)
@@ -228,8 +224,8 @@ func TestUndoneNotesLeftOut(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if e.Slide().Notes == nil {
-		t.Log("undo took the notes away: formats.Tidy is no longer needed")
+	if e.Slide().Notes != nil {
+		t.Fatal("undo left the notes the typing made")
 	}
 	if Hash(d) != before {
 		t.Fatalf("undone notes changed the hash:\n%s", d.Deck.Canonical())
