@@ -416,3 +416,7 @@ with words). docedit's typing join (item 4 before) was fixed there
 6. Saving with a password (office-shared writes no encrypted files yet);
    the converter taking a password (a `--password-file`); an encrypted
    .pptx once office-shared decrypts Office's encryption.
+
+## 2026-11-13: goframework fonts (fonts.md 2.3), step A
+- **WUI fonts (step A):** the web UI serves goframework's graphics-fonts/webfonts under /fonts/ (wui/internal/server/server.go): each face of `webfonts.Default()` (GoFrameworkUI-* and GoFrameworkCode-*, Regular, Italic, Bold, Bold Italic; font/woff2, cached a year) and `/fonts/fonts.css`, the `webfonts.CSS("/fonts/", faces)` @font-face rules (no-cache). The page links it (`<link rel="stylesheet" href="/fonts/fonts.css">`) and names "GoFramework UI" first in its UI stacks and "GoFramework Code" first in its monospaced ones (wui/web/index.html; the copy under the embedded frontend folder is the same file, as build.sh copies it: no bundle rebuilt). The page's CSP is unchanged (its own origin's fonts and styles are allowed). Test: wui/internal/server TestThePagesFonts. The slides' text (Noto Sans, editor.ts's code runs) is left as the deck styles it.
+- Checked: vet on linux, windows, darwin, freebsd (./...); `go test -race`, one package at a time, of every package the change reaches and the handover calls safe: all pass; no font-only failures.

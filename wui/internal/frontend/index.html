@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Present</title>
   <link rel="icon" href="/favicon.ico">
+  <link rel="stylesheet" href="/fonts/fonts.css">
   <style>
     :root {
       --bg: #e6e8eb; --chrome: #f3f3f3; --panel: #ffffff; --text: #1f2328; --muted: #5f6873;
@@ -21,7 +22,7 @@
     * { box-sizing: border-box; }
     [hidden] { display: none !important; }
     html, body { margin: 0; height: 100%; }
-    body { background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, sans-serif;
+    body { background: var(--bg); color: var(--text); font: 14px/1.4 "GoFramework UI", system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, sans-serif;
       display: flex; flex-direction: column; overflow: hidden; }
     button, select, input, textarea { font: inherit; color: inherit; }
     header { display: flex; align-items: center; gap: 12px; padding: 6px 12px; background: var(--chrome); border-bottom: 1px solid var(--line); }
@@ -81,7 +82,7 @@
     .blk.heading { font-weight: 700; }
     .li { position: relative; }
     .li::before { content: attr(data-mark); position: absolute; left: -1.1em; width: 1em; text-align: right; }
-    .obj { display: inline-block; border: 1px dashed #9aa1ab; border-radius: 3px; padding: 0 4px; color: #4b5563; font: 12px system-ui, sans-serif; }
+    .obj { display: inline-block; border: 1px dashed #9aa1ab; border-radius: 3px; padding: 0 4px; color: #4b5563; font: 12px "GoFramework UI", system-ui, sans-serif; }
     #notes { height: 120px; flex: none; border-top: 1px solid var(--line); background: var(--panel); display: flex; flex-direction: column; }
     #notes .label { font-size: 12px; color: var(--muted); padding: 4px 12px 0; }
     #notesText { flex: 1; overflow: auto; padding: 4px 12px 8px; outline: none; white-space: pre-wrap; }
