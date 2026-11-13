@@ -398,3 +398,30 @@ func TestSorter(t *testing.T) {
 		t.Fatal("Enter did not open the Normal view")
 	}
 }
+
+// TestSwitcher: the presentation switcher (the GUI's tabs): Ctrl+F6 and
+// Ctrl+Shift+F6 show the next and the previous deck, View > Switch
+// Windows lists them, a changed one with its dot, Enter shows the one
+// chosen.
+func TestSwitcher(t *testing.T) {
+	d, app, _ := start(t, 120, nil, false)
+	wait(t, d, "the first deck", func() bool { return app.current != nil && app.current.view != nil })
+	first := app.current
+	d.App.Do(func() { app.newDeck("") })
+	wait(t, d, "the second deck", func() bool { return len(app.decks) == 2 && app.current != first && app.current.view != nil })
+	second := app.current
+	d.App.Do(func() { second.mirror.Do(deckapi.EditInput{Command: deckapi.CommandNewSlide}) })
+	wait(t, d, "the change", func() bool { return len(app.state.Sessions) == 2 && app.state.Sessions[1].Dirty })
+	d.Press("ctrl+f6")
+	wait(t, d, "Ctrl+F6", func() bool { return app.current == first })
+	d.Press("ctrl+shift+f6")
+	wait(t, d, "Ctrl+Shift+F6", func() bool { return app.current == second })
+	d.App.Do(func() { _ = app.ui.Registry.Run("view.switchwindows", commands.ViaButton) })
+	wait(t, d, "the switcher", func() bool { return strings.Contains(d.Screen(), "Switch Windows") })
+	if screen := shot(t, d, "tui-switch-windows"); !strings.Contains(screen, "• Presentation 2") || !strings.Contains(screen, "Presentation 1") {
+		t.Fatalf("the switcher:\n%s", screen)
+	}
+	d.Press("up")
+	d.Press("enter")
+	wait(t, d, "the first shown", func() bool { return app.current == first && !strings.Contains(d.Screen(), "Switch Windows") })
+}

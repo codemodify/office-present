@@ -64,6 +64,9 @@ func (thisRef *slideView) Handle(ev ui.Event) bool {
 		shift := k.Modifiers&input.Shift != 0
 		ctrl := k.Modifiers&input.Ctrl != 0
 		alt := k.Modifiers&input.Alt != 0
+		if ctrl && k.Code == input.KeyF6 {
+			return false // the switcher's (Ctrl+F6, Ctrl+Shift+F6), not the notes' F6
+		}
 		if ctrl && !alt {
 			switch k.Code {
 			case 'c':

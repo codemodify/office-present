@@ -141,6 +141,11 @@
     dialog#password .buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
     dialog#password .buttons button { border: 1px solid var(--line); background: var(--panel); border-radius: 4px; padding: 4px 14px; cursor: pointer; }
     dialog#password .buttons button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+    dialog.ask { border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--text); box-shadow: var(--shadow); padding: 16px 18px; width: min(440px, 92vw); }
+    dialog.ask::backdrop { background: rgba(0,0,0,.35); }
+    dialog.ask .buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
+    dialog.ask .buttons button { border: 1px solid var(--line); background: var(--panel); border-radius: 4px; padding: 4px 14px; cursor: pointer; }
+    dialog.ask .buttons button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
     dialog#grid { border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--text); box-shadow: var(--shadow); padding: 16px 18px; width: min(720px, 96vw); }
     dialog#grid::backdrop { background: rgba(0,0,0,.35); }
     dialog#grid .cells { overflow: auto; max-height: 50vh; }
@@ -202,6 +207,11 @@
     <div class="cells"><table id="gridCells"></table></div>
     <p class="problem" id="gridProblem" aria-live="polite"></p>
     <div class="buttons"><button type="button" id="gridAddRow">Add row</button><button type="button" id="gridAddCol">Add column</button><button type="button" id="gridDelRow">Remove row</button><button type="button" id="gridDelCol">Remove column</button><span class="grow"></span><button type="button" class="primary" id="gridOK">OK</button><button type="button" id="gridCancel">Cancel</button></div>
+  </dialog>
+  <dialog id="closeAsk" class="ask" aria-labelledby="closeAskTitle">
+    <h3 id="closeAskTitle">Present</h3>
+    <p id="closeAskText"></p>
+    <div class="buttons"><button type="button" class="primary" id="closeAskSave">Save</button><button type="button" id="closeAskDiscard">Don't save</button><button type="button" id="closeAskCancel">Cancel</button></div>
   </dialog>
   <input type="file" id="picture" hidden accept=".png,.jpg,.jpeg,.gif">
   <div id="toast" role="status" aria-live="polite"></div>

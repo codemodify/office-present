@@ -148,6 +148,9 @@ func (thisRef *passwordPrompt) close() {
 // promptHost is what the dialog shows over: the newest deck's window,
 // else the window made at start (still empty: the deck takes it after).
 func (thisRef *guiApp) promptHost() widget.Component {
+	if thisRef.current != nil {
+		return thisRef.current.shell
+	}
 	if n := len(thisRef.order); n > 0 {
 		return thisRef.order[n-1].shell
 	}

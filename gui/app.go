@@ -36,13 +36,22 @@ type guiApp struct {
 	// come with the state that lists them.
 	wanted    map[string]bool
 	clipboard clipboard
-	headless bool
-	quit     func()
+	headless  bool
+	quit      func()
 	// prompt is the newest password dialog; waiting the empty content
 	// of the window made at start while a dialog shows over it (no deck
 	// yet)
 	prompt  *passwordPrompt
 	waiting *widgets.FlexBox
+	// win is the window, tabs its strip of presentations, slot where the
+	// shown one goes, current that one; closingAll: the window is
+	// closing every tab (closeAll); switching is Switch Windows' menu
+	win        *ui.Window
+	tabs       *widgets.BrowserTabs
+	slot       *widgets.FlexBox
+	current    *deckWindow
+	closingAll bool
+	switching  *widgets.PopupMenu
 }
 
 func newGUIApp(application *ui.Application, first *ui.Window, files []string, headless bool) *guiApp {
@@ -111,7 +120,7 @@ func (thisRef *guiApp) launch() {
 // openWindow opens a window for a session, or shows its window.
 func (thisRef *guiApp) openWindow(s deckapi.Session) {
 	if w := thisRef.windows[s.ID]; w != nil {
-		w.window.RequestFocus(nil)
+		thisRef.showTab(w)
 		return
 	}
 	w, err := thisRef.newDeckWindow(s)
@@ -125,7 +134,7 @@ func (thisRef *guiApp) openWindow(s deckapi.Session) {
 		thisRef.welcomeShown = w
 	}
 	w.mirror.State(thisRef.state)
-	w.refresh()
+	thisRef.addTab(w)
 }
 
 // want shows a session's window, now or when the state lists it.
@@ -143,7 +152,9 @@ func (thisRef *guiApp) want(id string) {
 }
 
 func (thisRef *guiApp) toast(text string) {
-	if len(thisRef.order) > 0 {
+	if thisRef.current != nil {
+		thisRef.current.toast(text, widgets.ToastError)
+	} else if len(thisRef.order) > 0 {
 		thisRef.order[0].toast(text, widgets.ToastError)
 	}
 }
@@ -221,7 +232,9 @@ func (thisRef *guiApp) applyPrefs(r *ribbon.Ribbon) {
 	}
 }
 
-// closed forgets a closed window; the last one quits.
+// closed forgets a closed presentation and its tab; the last one quits
+// (the window closes with it); while the window closes every tab, the
+// next.
 func (thisRef *guiApp) closed(w *deckWindow) {
 	delete(thisRef.windows, w.mirror.Session.ID)
 	for i, each := range thisRef.order {
@@ -238,9 +251,11 @@ func (thisRef *guiApp) closed(w *deckWindow) {
 	}
 	w.closeShow()
 	w.mirror.Close()
+	thisRef.removeTab(w)
 	if len(thisRef.order) == 0 {
+		thisRef.closingAll = false
 		thisRef.quit()
 		return
 	}
-	w.window.Close()
+	thisRef.closeNext()
 }

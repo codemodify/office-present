@@ -116,6 +116,14 @@ func (thisRef *slideView) handled(b before) {
 func (thisRef *slideView) KeyPress(k widget.KeyEvent) bool {
 	e := thisRef.Editor
 	shift, ctrl, alt := k.Mods.Shift(), k.Mods.Ctrl(), k.Mods.Alt()
+	if ctrl && !alt && k.Key == platform.KeyTab { // the window's tabs, before the canvas takes Tab
+		by := 1
+		if shift {
+			by = -1
+		}
+		thisRef.w.app.stepTab(by)
+		return true
+	}
 	if ctrl && !alt && !shift {
 		switch k.Rune {
 		case 'c':

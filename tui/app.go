@@ -38,13 +38,15 @@ type tuiApp struct {
 	launched  bool
 	wanted    map[string]bool
 	// asking is the newest password dialog
-	asking *passwordPrompt
+	asking    *passwordPrompt
 	dismissed map[string]bool // compatibility bars dismissed
 	// show is the show's screen while this terminal shows one; presenter
 	// is the presenter's screen of --presenter.
 	show          *showScreen
 	presenterOnly bool
 	presenter     *presenterScreen
+	// switching is the newest switcher's list (switch.go)
+	switching *widgets.List
 }
 
 // deckView is an open deck's mirror and its view.
@@ -443,14 +445,18 @@ func (thisRef *tuiApp) hooks() appui.Hooks {
 					thisRef.startShow(m.Editor.Index())
 				}
 			},
-			"view.menubar": func() { thisRef.ui.Ribbon.SetMenuBar(!thisRef.ui.Ribbon.Prefs().MenuBar) },
-			"view.sorter":  func() { thisRef.setSorter(thisRef.current == nil || thisRef.current.sorter == nil) },
-			"view.normal":  func() { thisRef.setSorter(false) },
+			"view.menubar":        func() { thisRef.ui.Ribbon.SetMenuBar(!thisRef.ui.Ribbon.Prefs().MenuBar) },
+			"view.switchwindows":  thisRef.switcher,
+			"view.nextwindow":     func() { thisRef.stepDocument(1) },
+			"view.previouswindow": func() { thisRef.stepDocument(-1) },
+			"view.sorter":         func() { thisRef.setSorter(thisRef.current == nil || thisRef.current.sorter == nil) },
+			"view.normal":         func() { thisRef.setSorter(false) },
 		},
 		Checked: map[string]func() bool{"view.menubar": func() bool { return thisRef.ui.Ribbon.Prefs().MenuBar },
 			"view.sorter": func() bool { return thisRef.current != nil && thisRef.current.sorter != nil },
 			"view.normal": func() bool { return thisRef.current == nil || thisRef.current.sorter == nil }},
-		Enabled: map[string]func() bool{"file.new": always, "file.open": always, "file.options": always, "view.menubar": always},
+		Enabled: map[string]func() bool{"file.new": always, "file.open": always, "file.options": always, "view.menubar": always,
+			"view.switchwindows": always, "view.nextwindow": always, "view.previouswindow": always},
 	}
 }
 

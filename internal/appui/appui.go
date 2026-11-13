@@ -70,6 +70,12 @@ var own = []commands.Command{
 	{ID: "view.sorter", Label: "Slide Sorter", Toggle: true, Keywords: []string{"view", "reorder", "overview", "grid", "thumbnails"}},
 	{ID: "view.notes", Label: "Notes", Toggle: true, Keywords: []string{"speaker", "notes pane"}},
 	{ID: "view.preview", Label: "Preview", Toggle: true, Keywords: []string{"picture", "image", "kitty", "sixel"}},
+	{ID: "view.switchwindows", Label: "Switch Windows", Keywords: []string{"presentations", "decks", "tabs", "open files", "switch"},
+		Tip: "Show another open presentation"},
+	{ID: "view.nextwindow", Label: "Next presentation", Keys: []string{"ctrl+tab", "ctrl+f6"}, TUIKeys: []string{"ctrl+f6"}, WUIKeys: []string{"alt+pagedown"},
+		Keywords: []string{"tab", "window", "switch"}},
+	{ID: "view.previouswindow", Label: "Previous presentation", Keys: []string{"ctrl+shift+tab", "ctrl+shift+f6"}, TUIKeys: []string{"ctrl+shift+f6"},
+		WUIKeys: []string{"alt+pageup"}, Keywords: []string{"tab", "window", "switch"}},
 	{ID: "view.menubar", Label: "Menu bar", Toggle: true, Layer: commands.Advanced, Keywords: []string{"classic", "menus"}},
 }
 
@@ -376,7 +382,7 @@ func (thisRef *App) tabs() []*ribbon.Tab {
 	tabs = append(tabs, tab(&ribbon.Tab{ID: "view", Label: "View", KeyTip: "W"},
 		group("views", "Presentation Views", B(tog("view.normal", "L")), B(tog("view.sorter", "I"))),
 		group("show", "Show", B(tog("view.notes", "N")), B(tog("view.preview", "P"))),
-		group("window", "Window", tog("view.menubar", "MB")),
+		group("window", "Window", B(btn("view.switchwindows", "SW")), tog("view.menubar", "MB")),
 	))
 	var out []*ribbon.Tab
 	for _, t := range tabs {

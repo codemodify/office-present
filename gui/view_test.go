@@ -329,6 +329,7 @@ func TestReadOnlyFormats(t *testing.T) {
 		return len(app.order) == 2 && app.order[0].mirror.Ready() && app.order[1].mirror.Ready()
 	})
 	for _, w := range app.order {
+		app.showTab(w) // a tab each, in one window
 		s := w.mirror.Session
 		if s.Imported != strings.TrimPrefix(filepath.Ext(s.Title), ".") || s.Path != "" {
 			t.Fatalf("%+v", s)
@@ -342,6 +343,7 @@ func TestReadOnlyFormats(t *testing.T) {
 		shot(t, application, w.window, "gui-open-"+s.Imported)
 	}
 	w := app.order[0]
+	app.showTab(w)
 	w.window.RequestFocus(w.view)
 	w.window.Press(platform.KeyS, platform.ModCtrl)
 	wait(t, application, "the Save As dialog", func() bool { return w.window.Overlay() != nil })

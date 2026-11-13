@@ -31,6 +31,8 @@ import (
 type deckWindow struct {
 	app    *guiApp
 	window *ui.Window
+	// root is what the window shows while the deck's tab is selected
+	root   widget.Component
 	mirror *mirror.Mirror
 	ui     *appui.App
 	shell  *rgui.Shell
@@ -54,16 +56,13 @@ type deckWindow struct {
 
 func (thisRef *deckWindow) m() *mirror.Mirror { return thisRef.mirror }
 
-// newDeckWindow opens a window for a session.
+// newDeckWindow makes a session's tab (in the window, made the first
+// time).
 func (thisRef *guiApp) newDeckWindow(session deckapi.Session) (*deckWindow, error) {
-	window := thisRef.firstWindow
-	thisRef.firstWindow, thisRef.waiting = nil, nil
-	if window == nil {
-		var err error
-		if window, err = thisRef.application.NewWindow(thisRef.windowOptions()); err != nil {
-			return nil, err
-		}
+	if err := thisRef.host(); err != nil {
+		return nil, err
 	}
+	window := thisRef.win
 	w := &deckWindow{app: thisRef, window: window}
 	app, err := appui.Build(w.m, w.hooks())
 	if err != nil {
@@ -90,9 +89,7 @@ func (thisRef *guiApp) newDeckWindow(session deckapi.Session) (*deckWindow, erro
 	top := widgets.NewRow(rgui.NewQuickAccess(w.shell.Ribbon), widgets.NewStretch(), search).WithGap(8).WithPadding(4, 2, 8, 2)
 	root := widgets.NewColumn(widgets.NewBox(widgets.BackgroundSurface, top))
 	root.AddFlex(w.shell, 1)
-	window.SetContent(root)
-	window.SetTitle(session.Title + " - Present")
-	window.SetOnCloseRequest(func() bool { w.requestClose(); return false })
+	w.root = root
 	w.mirror = mirror.Open(session, mirror.Options{
 		API:  thisRef.api,
 		Post: thisRef.application.Post,
@@ -113,7 +110,9 @@ func (thisRef *deckWindow) loaded(first bool) {
 		e.OnChange(func(slideedit.Change) { thisRef.refresh() })
 		thisRef.canvas.ClearChildren()
 		thisRef.canvas.AddFlex(thisRef.view, 1)
-		thisRef.window.RequestFocus(thisRef.view)
+		if thisRef.app.current == thisRef {
+			thisRef.window.RequestFocus(thisRef.view)
+		}
 		thisRef.shell.RequestLayout()
 	} else if thisRef.view != nil {
 		thisRef.view.reloaded()
@@ -139,7 +138,10 @@ func (thisRef *deckWindow) refresh() {
 	if s.Dirty {
 		title = "• " + title
 	}
-	thisRef.window.SetTitle(title + " - Present")
+	if thisRef.app.current == thisRef {
+		thisRef.window.SetTitle(title + " - Present")
+	}
+	thisRef.app.retitle(thisRef)
 	thisRef.bars.ClearChildren()
 	// the compatibility bar, once (Q1)
 	if (len(s.Compat) > 0 || s.Imported != "") && !thisRef.compatDismissed {
@@ -321,6 +323,9 @@ func (thisRef *deckWindow) hooks() appui.Hooks {
 			"file.pictures":           thisRef.exportPictures,
 			"file.print":              func() { thisRef.print(0, false) },
 			"file.close":              thisRef.requestClose,
+			"view.switchwindows":      thisRef.app.switchMenu,
+			"view.nextwindow":         func() { thisRef.app.stepTab(1) },
+			"view.previouswindow":     func() { thisRef.app.stepTab(-1) },
 			"file.options":            func() { thisRef.shell.ShowBackstage(false); thisRef.shell.Backstage.Show("options", false) },
 			"home.cut":                thisRef.either((*slideView).Cut, (*sorterView).Cut),
 			"home.copy":               thisRef.either((*slideView).Copy, (*sorterView).Copy),
@@ -356,7 +361,7 @@ func (thisRef *deckWindow) hooks() appui.Hooks {
 			"view.normal":         func() bool { return thisRef.sorter == nil },
 			"view.menubar":        func() bool { return thisRef.ui.Ribbon.Prefs().MenuBar },
 		},
-		Enabled: map[string]func() bool{"view.sorter": always, "view.normal": always, "file.new": always, "file.open": always, "file.options": always, "view.menubar": always,
+		Enabled: map[string]func() bool{"view.switchwindows": always, "view.nextwindow": always, "view.previouswindow": always, "view.sorter": always, "view.normal": always, "file.new": always, "file.open": always, "file.options": always, "view.menubar": always,
 			"slideshow.presenter": always, "slideshow.setup": always},
 	}
 }
@@ -565,6 +570,16 @@ func (thisRef *deckWindow) print(handouts int, notes bool) {
 }
 
 // requestClose closes the window; unsaved changes ask first.
+// tabTitle is the deck's tab's words: its title, a dot before it for
+// changes not saved.
+func (thisRef *deckWindow) tabTitle() string {
+	s := thisRef.mirror.Session
+	if s.Dirty {
+		return "• " + s.Title
+	}
+	return s.Title
+}
+
 func (thisRef *deckWindow) requestClose() {
 	if thisRef.closing {
 		return
@@ -582,6 +597,8 @@ func (thisRef *deckWindow) requestClose() {
 				thisRef.saveThenClose()
 			case widgets.ResultNo:
 				thisRef.close(true)
+			default: // Cancel: the window, closing every tab, stays
+				thisRef.app.closingAll = false
 			}
 		}})
 }

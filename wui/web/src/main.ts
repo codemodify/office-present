@@ -719,7 +719,9 @@ const keys: Record<string, () => void> = {
 	"f12": () => saveAs(),
 	"ctrl+o": () => showBackstage("open"),
 	"alt+n": () => newDeck(""),
-	"alt+w": () => closeDeck(),
+	"alt+w": () => void closeDeck(),
+	"alt+pagedown": () => stepDeck(1),
+	"alt+pageup": () => stepDeck(-1),
 	"ctrl+p": () => printPDF(0, false),
 	"ctrl+alt+a": () => setAdvanced(!state?.settings.advanced),
 	"alt+f": () => showBackstage("home"),
@@ -1100,6 +1102,7 @@ function groups(): Item[][] {
 			return [
 				[{ id: "view.normal", label: "Normal", basic: true, run: () => setSorter(false), checked: () => !sorter, enabled: has },
 					{ id: "view.sorter", label: "Slide sorter", basic: true, run: () => setSorter(true), checked: () => sorter, enabled: has }],
+				[{ id: "view.switchwindows", label: "Switch Windows", title: "Show another open presentation (Alt+PageDown, Alt+PageUp)", basic: true, run: () => switchWindows(), enabled: () => (state?.sessions?.length ?? 0) > 1 }],
 			];
 	}
 	return [];
@@ -1248,8 +1251,32 @@ function renderSessions(): void {
 	document.title = (s?.title ?? "Present") + " - Present";
 }
 
-$("sessions").addEventListener("change", (event) => {
-	current = (event.target as HTMLSelectElement).value;
+$("sessions").addEventListener("change", (event) => showDeck((event.target as HTMLSelectElement).value));
+
+// stepDeck shows the next open deck (by 1) or the previous (-1):
+// Alt+PageDown and Alt+PageUp (the browser keeps Ctrl+Tab).
+function stepDeck(by: number): void {
+	const sessions = state?.sessions ?? [];
+	if (sessions.length < 2) return;
+	const at = sessions.findIndex((s) => s.id === current);
+	showDeck(sessions[(at + by + sessions.length) % sessions.length].id);
+}
+
+// switchWindows is View > Switch Windows: the switcher of open decks (the
+// GUI's tabs), opened.
+function switchWindows(): void {
+	const select = $("sessions") as HTMLSelectElement & { showPicker?: () => void };
+	select.focus();
+	try {
+		select.showPicker?.();
+	} catch {
+		// a picker shown only on a click: the focus says where it is
+	}
+}
+
+// showDeck shows an open deck.
+function showDeck(id: string): void {
+	current = id;
 	slide = 0;
 	selected = [];
 	editing = null;
@@ -1258,7 +1285,7 @@ $("sessions").addEventListener("change", (event) => {
 		renderSessions();
 		renderBars();
 	});
-});
+}
 
 function renderBars(): void {
 	const bars = $("bars");
@@ -1493,13 +1520,74 @@ function toBase64(data: Uint8Array): string {
 	return btoa(binary);
 }
 
-function closeDeck(): void {
+// askClose asks what to do with a changed deck's changes as it closes, as
+// the GUI and the TUI do: "save", "discard" (Don't save), or "cancel"
+// (Cancel or Escape).
+function askClose(title: string): Promise<"save" | "discard" | "cancel"> {
+	const dialog = $("closeAsk") as HTMLDialogElement;
+	$("closeAskText").textContent = `Save changes to “${title}”?`;
+	return new Promise((resolve) => {
+		const finish = (choice: "save" | "discard" | "cancel") => {
+			$("closeAskSave").removeEventListener("click", save_);
+			$("closeAskDiscard").removeEventListener("click", discard);
+			$("closeAskCancel").removeEventListener("click", cancel);
+			dialog.removeEventListener("cancel", cancel);
+			dialog.removeEventListener("keydown", keys);
+			if (dialog.open) dialog.close();
+			resolve(choice);
+		};
+		const save_ = () => finish("save");
+		const discard = () => finish("discard");
+		const cancel = (event?: Event) => {
+			event?.preventDefault();
+			finish("cancel");
+		};
+		const keys = (event: KeyboardEvent) => event.stopPropagation(); // the page's shortcuts stay out of it
+		$("closeAskSave").addEventListener("click", save_);
+		$("closeAskDiscard").addEventListener("click", discard);
+		$("closeAskCancel").addEventListener("click", cancel);
+		dialog.addEventListener("cancel", cancel);
+		dialog.addEventListener("keydown", keys);
+		dialog.showModal();
+		$("closeAskSave").focus();
+	});
+}
+
+// saveForClose saves a deck before it closes: in its file, else by Save
+// As (a name asked); true once saved.
+async function saveForClose(s: Session): Promise<boolean> {
+	if (!api) return false;
+	const result = await api.Save({ session: s.id });
+	if (!result.needsSaveAs) return true;
+	const suggested = s.path || s.title;
+	const name = window.prompt("Save As: the file's path on the daemon's machine (its extension picks the format: .xdeck .pptx .odp)", suggested.includes(".") ? suggested : suggested + ".xdeck");
+	if (!name) return false;
+	let saved = await api.SaveAs({ session: s.id, path: name, confirm: false });
+	if (!saved.saved && saved.lost && saved.lost.length > 0) {
+		if (!window.confirm(`This format can't hold some of the presentation:\n\n- ${saved.lost.join("\n- ")}\n\nOK saves in it anyway.`)) return false;
+		saved = await api.SaveAs({ session: s.id, path: saved.path ?? name, confirm: true });
+	}
+	return !!saved.saved;
+}
+
+// closeDeck closes the deck shown; a changed one asks Save, Don't save or
+// Cancel first (Save closes it once saved).
+async function closeDeck(): Promise<void> {
 	const s = session();
 	if (!api || !s) return;
 	let discard = false;
 	if (s.dirty) {
-		if (!window.confirm(`“${s.title}” has changes that are not saved. Close it without saving?`)) return;
-		discard = true;
+		const choice = await askClose(s.title);
+		if (choice === "cancel") return;
+		if (choice === "discard") discard = true;
+		else {
+			try {
+				if (!(await saveForClose(s))) return;
+			} catch (error) {
+				failed(error);
+				return;
+			}
+		}
 	}
 	queue = queue.then(async () => {
 		if (!api) return;
@@ -1626,7 +1714,7 @@ function renderBackstage(): void {
 	entry("saveas", "Save As", () => { hideBackstage(); saveAs(); });
 	entry("export", "Export");
 	entry("print", "Print");
-	entry("close", "Close", () => { hideBackstage(); closeDeck(); });
+	entry("close", "Close", () => { hideBackstage(); void closeDeck(); });
 	side.appendChild(document.createElement("hr"));
 	entry("options", "Options");
 	const content = document.createElement("div");
