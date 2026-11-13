@@ -420,3 +420,15 @@ with words). docedit's typing join (item 4 before) was fixed there
 ## 2026-11-13: goframework fonts (fonts.md 2.3), step A
 - **WUI fonts (step A):** the web UI serves goframework's graphics-fonts/webfonts under /fonts/ (wui/internal/server/server.go): each face of `webfonts.Default()` (GoFrameworkUI-* and GoFrameworkCode-*, Regular, Italic, Bold, Bold Italic; font/woff2, cached a year) and `/fonts/fonts.css`, the `webfonts.CSS("/fonts/", faces)` @font-face rules (no-cache). The page links it (`<link rel="stylesheet" href="/fonts/fonts.css">`) and names "GoFramework UI" first in its UI stacks and "GoFramework Code" first in its monospaced ones (wui/web/index.html; the copy under the embedded frontend folder is the same file, as build.sh copies it: no bundle rebuilt). The page's CSP is unchanged (its own origin's fonts and styles are allowed). Test: wui/internal/server TestThePagesFonts. The slides' text (Noto Sans, editor.ts's code runs) is left as the deck styles it.
 - Checked: vet on linux, windows, darwin, freebsd (./...); `go test -race`, one package at a time, of every package the change reaches and the handover calls safe: all pass; no font-only failures.
+
+## 2026-11-13: a document's fonts from the OS (R180)
+Commit 960d294 (dev, not pushed), on office-shared ed9240d (its
+handover has the Resolver's order, the fsType rule and the owner's open
+questions). The programs no longer import office-shared's bundled fonts
+(fonts/all, fonts/noto, deleted there): a document draws in the
+installed font it names, its OS substitute, a generic family, GoFramework
+UI last. The daemon 35.71 to 25.05 MB (linux/amd64). Themes plain, harbour and paper: Noto became sans-serif / serif, the .xdeck rebuilt (OFFICE_PRESENT_UPDATE=1); slate, ember and meadow keep Carlito, Caladea, Liberation Sans (the OS's, or their substitutes). PDF export does not yet report faces passed over for their licence (ExportResult has no notes field: office-shared's handover, question 3).
+Tests import office-shared/fonts/fontstest (GoFramework UI only, the
+same metrics everywhere; each program package has a fonts_test.go for
+it). Checked: vet on linux, windows, darwin, freebsd; go test -race
+package by package, all pass: no font-only failure left here.
