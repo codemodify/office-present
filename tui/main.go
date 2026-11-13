@@ -24,7 +24,6 @@ import (
 
 	"github.com/codemodify/office-present/deckapi"
 	"github.com/codemodify/office-present/internal/link"
-	_ "github.com/codemodify/office-shared/fonts/noto"
 	"goframework.io/cliflags"
 	"goframework.io/terminal"
 	ui "goframework.io/terminal-ui"

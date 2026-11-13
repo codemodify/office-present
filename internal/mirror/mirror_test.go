@@ -8,7 +8,7 @@ import (
 	"github.com/codemodify/office-present/deckapi"
 	"github.com/codemodify/office-present/internal/edits"
 	"github.com/codemodify/office-present/internal/service"
-	_ "github.com/codemodify/office-shared/fonts/noto"
+	_ "github.com/codemodify/office-shared/fonts/fontstest"
 )
 
 // ui is a renderer's UI goroutine: what is posted runs when pumped.

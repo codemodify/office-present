@@ -20,7 +20,7 @@ import (
 	"github.com/codemodify/office-present/internal/formats"
 	"github.com/codemodify/office-present/internal/link"
 	"github.com/codemodify/office-present/internal/templates"
-	_ "github.com/codemodify/office-shared/fonts/noto"
+	_ "github.com/codemodify/office-shared/fonts/fontstest"
 	"github.com/codemodify/office-shared/ui/slideedit"
 	"goframework.io/app-plugin/apptest"
 )

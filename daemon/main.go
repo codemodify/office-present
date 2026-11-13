@@ -37,7 +37,6 @@ import (
 	"github.com/codemodify/office-present/deckapi"
 	"github.com/codemodify/office-present/internal/formats"
 	"github.com/codemodify/office-present/internal/service"
-	_ "github.com/codemodify/office-shared/fonts/all"
 	app "goframework.io/app-as-service-w-plugins"
 	"goframework.io/app-spec/kit/clienthost"
 	"goframework.io/app-spec/protocol/transport"

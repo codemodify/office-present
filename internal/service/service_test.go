@@ -13,7 +13,7 @@ import (
 	"github.com/codemodify/office-present/deckapi"
 	"github.com/codemodify/office-present/internal/edits"
 	"github.com/codemodify/office-present/internal/formats"
-	_ "github.com/codemodify/office-shared/fonts/noto"
+	_ "github.com/codemodify/office-shared/fonts/fontstest"
 	"github.com/codemodify/office-shared/ui/slideedit"
 )
 

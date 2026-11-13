@@ -1,5 +1,5 @@
 @page { size: 33.867cm 19.05cm; }
-:root { --dark1: #1c2b39; --light1: #ffffff; --accent1: #1d8a8a; --accent2: #e3a33b; --font-major: "Noto Sans"; --font-minor: "Noto Sans"; }
+:root { --dark1: #1c2b39; --light1: #ffffff; --accent1: #1d8a8a; --accent2: #e3a33b; --font-major: sans-serif; --font-minor: sans-serif; }
 body { font-family: var(--font-minor); font-size: 24pt; color: #1c2b39; }
 @layout title {
   background-color: #12304f;

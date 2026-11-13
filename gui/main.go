@@ -23,7 +23,6 @@ import (
 
 	"github.com/codemodify/office-present/deckapi"
 	"github.com/codemodify/office-present/internal/link"
-	_ "github.com/codemodify/office-shared/fonts/all"
 	"github.com/codemodify/office-shared/ui/look"
 	"goframework.io/cliflags"
 	ui "goframework.io/desktop-ui"

@@ -13,7 +13,7 @@ import (
 
 	"github.com/codemodify/office-present/deckapi"
 	"github.com/codemodify/office-shared/bundle"
-	_ "github.com/codemodify/office-shared/fonts/noto"
+	_ "github.com/codemodify/office-shared/fonts/fontstest"
 	"github.com/codemodify/office-shared/keep/report"
 )
 

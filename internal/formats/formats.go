@@ -253,8 +253,8 @@ func write(d *deckbundle.Document, format string, w io.Writer) (*report.Report, 
 }
 
 // SlideOptions are how a deck's slides are laid out for export: its
-// media, the bundled faces alone (installed fonts: an open question for
-// the owner, office-shared's handover).
+// media; the faces are office-shared's fonts.Shared (the installed fonts,
+// their OS substitutes, GoFramework UI last).
 func SlideOptions(d *deckbundle.Document) slide.Options {
 	return slide.Options{Media: d.Media}
 }

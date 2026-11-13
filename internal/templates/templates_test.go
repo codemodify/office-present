@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/codemodify/office-present/internal/formats"
-	_ "github.com/codemodify/office-shared/fonts/all"
+	_ "github.com/codemodify/office-shared/fonts/fontstest"
 )
 
 // TestShipped checks every template's .xdeck is its sources' (written
