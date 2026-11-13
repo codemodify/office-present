@@ -432,3 +432,7 @@ Tests import office-shared/fonts/fontstest (GoFramework UI only, the
 same metrics everywhere; each program package has a fonts_test.go for
 it). Checked: vet on linux, windows, darwin, freebsd; go test -race
 package by package, all pass: no font-only failure left here.
+
+## 2026-11-13 (late evening): Office exports name Office's fonts (the owner)
+- office-shared 2fadc4c: on export to .docx, .xlsx and .pptx a generic family is written as Office's name (sans-serif Arial, serif Times New Roman, monospace Courier New); the document keeps the generic; an imported Arial stays Arial. Done once in office-shared's writers; nothing changed in this app.
+- Checks on that commit: `go test -race ./...` and vet on linux, windows, darwin, freebsd pass here.
