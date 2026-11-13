@@ -116,6 +116,45 @@ Sizes, stripped, CGO_ENABLED=0, linux/amd64: office-presentd 27.6 MB
 32.0 MB, -tui 17.6 MB (Noto only), -wui 8.9 MB. Start time and memory:
 not measured yet (in progress).
 
+## The 2026-11-13 office round (suite queue items 0 and 1)
+Local commits (dev, not pushed), each green (vet on six systems, -race
+package by package, e2e):
+- bb26d0c **charts are pictures only** (no embedding at all): Insert >
+  Chart and Edit Data removed from every UI, deckapi's CommandChart,
+  CommandChartData, ChartData and Shape.Chart removed (TypeScript stub
+  regenerated), the chart workbooks (parts/), the clip's Parts and the
+  live charts gone. A deck saved before with chart embeds opens with each
+  chart as its picture, the bar saying so (formats.LegacyCharts), and the
+  next save drops the embed and its workbook. Tests: formats
+  TestLegacyChart, gui and tui TestNoCharts.
+- b87c859 formats.Tidy dropped (office-shared f7dad06 makes notes only
+  when typed and takes them back on undo).
+- 5bd5e27 the themes' body slots shrink by default (`fit: shrink`);
+  .pptx/.odp placeholders moved by their slide keep their place
+  (office-shared 3901c59); .pptx master and layout shapes kept while the
+  layout rule is unchanged (77c47b3: written back to .pptx, not drawn
+  here, .odp's still lost).
+- 0991fe2 **tabs** (as office-documents': BrowserTabs, Ctrl+Tab and
+  Ctrl+F6, Switch Windows, the TUI's switcher, the page's select with
+  Alt+PageDown / Alt+PageUp, the page's close asking Save / Don't save /
+  Cancel); the slide show keeps its own windows; f552dc1 drops the TUI's
+  Ctrl+F6 workaround (office-shared 58f1de2 leaves a modified F6 to the
+  program). Tests: gui TestTabs, tui TestSwitcher.
+- bfcec35 themes rebuilt with bundle.jsonc.
+The desk VM round (2026-11-13, under desk's lock, started and stopped;
+the codemodify session's scratchpad osr2/: round.sh, round2.sh,
+drive/page.sh and drive/tabs.mjs, the programs built CGO_ENABLED=0 and
+copied to /var/tmp/osr2, removed after): the GUI on X11 (Xvfb, xdotool):
+typed, Ctrl+N a second tab, Ctrl+Tab back, Ctrl+W on the changed tab
+asks, Escape keeps it (shots osr2/shots/g-<app>); the page in headless
+Chromium: Alt+N twice, the switcher stepping through every open document
+and back, the select choosing one, Alt+W on a changed document asks Save
+/ Don't save / Cancel, Cancel keeps it, Don't save closes it, logout:
+**18/18**, no console or CSP problem (shots osr2/shots/w-<app>).
+Seen: e2e TestOnlyTheUserComesIn failed once in a full -race run ("a
+wrong token or certificate") and passed on its own and in the next full
+run: watch for a flake.
+
 ## Where it stands
 - Commits (dev, local, not pushed): 0c10fd5 the daemon (API, formats,
   edits, service, mirror, templates, convert, shows, e2e, fuzz); 6f09eca
