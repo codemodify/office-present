@@ -95,7 +95,7 @@ func FuzzReplay(f *testing.F) {
 			case 24:
 				in = deckapi.EditInput{Command: TableCommands[arg%len(TableCommands)]}
 			case 25:
-				in = deckapi.EditInput{Command: deckapi.CommandChart, Text: ChartTypes[arg%len(ChartTypes)]}
+				in = deckapi.EditInput{Command: deckapi.CommandPicture, Data: pngBytes(arg%40+1, arg%30+1), Name: "p.png", Text: "A picture"}
 			case 26:
 				if c, _ := CopyShapes(m); c != nil {
 					in = deckapi.EditInput{Command: deckapi.CommandPasteShapes, Data: c.Encode()}

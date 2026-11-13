@@ -347,20 +347,14 @@ func TestTable(t *testing.T) {
 	}
 }
 
-// TestChart: Insert > Chart reaches the daemon as a box embedding its
-// workbook.
-func TestChart(t *testing.T) {
-	d, app, s := start(t, 120, nil, false)
-	if err := app.ui.Registry.Run("chart.pie", commands.ViaButton); err != nil {
-		t.Fatal(err)
-	}
-	id := app.current.mirror.Session.ID
-	wait(t, d, "the daemon's chart", func() bool {
-		text := deckText(t, s, id)
-		return !app.current.mirror.Syncing() && strings.Contains(text, `{src="parts/chart-`) && strings.Contains(text, "chart=chart")
-	})
-	if app.ui.Registry.Get("chart.editdata") != nil {
-		t.Fatal("Edit Data offered in the terminal, which has no dialog for it")
+// TestNoCharts: Insert has no Chart (the owner, 2026-11-13: a chart on a
+// slide is a picture).
+func TestNoCharts(t *testing.T) {
+	_, app, _ := start(t, 120, nil, false)
+	for _, id := range []string{"chart.column", "chart.pie", "chart.editdata"} {
+		if app.ui.Registry.Get(id) != nil {
+			t.Errorf("%s is still offered", id)
+		}
 	}
 }
 

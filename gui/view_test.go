@@ -691,48 +691,16 @@ func TestTable(t *testing.T) {
 	shot(t, application, w.window, "gui-table")
 }
 
-// TestChart: Insert > Chart > Column adds a chart drawn live, selected;
-// Edit Data shows its grid; a value, the title and the type changed with
-// a series added reach the daemon as another part; the canvas draws it.
-func TestChart(t *testing.T) {
-	application, app, s := start(t)
-	w := app.order[0]
-	reg := w.ui.Registry
-	if c := reg.Get("chart.editdata"); c == nil || c.IsEnabled() {
-		t.Fatal("Edit Data offered with no chart selected, or not at all")
-	}
-	if err := reg.Run("chart.column", commands.ViaButton); err != nil {
-		t.Fatal(err)
-	}
-	wait(t, application, "the chart", func() bool { _, ok := w.selectedChart(); return ok && !w.mirror.Syncing() })
-	shot(t, application, w.window, "gui-chart")
-	if err := reg.Run("chart.editdata", commands.ViaButton); err != nil {
-		t.Fatal(err)
-	}
-	application.PumpOnce()
-	p := w.chart
-	if p == nil || len(p.data.Rows) != 5 {
-		t.Fatal("no Edit Data dialog")
-	}
-	shot(t, application, w.window, "gui-chart-data")
-	pressIn(t, w, "Add series")
-	if len(p.data.Rows[0]) != 5 || p.data.Rows[0][4] != "Series 4" {
-		t.Fatalf("Add series: %q", p.data.Rows[0])
-	}
-	p.data.Rows[1][4] = "7"
-	p.title.SetText("Sales")
-	p.data.Title = "Sales"
-	p.kind.Select(2) // line
-	pressIn(t, w, "OK")
-	id := w.mirror.Session.ID
-	wait(t, application, "the daemon's chart", func() bool {
-		if w.mirror.Syncing() {
-			return false
+// TestNoCharts: Insert has no Chart and no Edit Data (the owner,
+// 2026-11-13: a chart on a slide is a picture, pasted from Sheets).
+func TestNoCharts(t *testing.T) {
+	_, app, _ := start(t)
+	reg := app.order[0].ui.Registry
+	for _, id := range []string{"chart.column", "chart.bar", "chart.line", "chart.pie", "chart.editdata", "insert.charts"} {
+		if reg.Get(id) != nil {
+			t.Errorf("%s is still offered", id)
 		}
-		got, ok := w.selectedChart()
-		return ok && got.Type == "line" && got.Title == "Sales" && got.Rows[1][4] == "7" && strings.Contains(deckText(t, s, id), "![Sales](media/")
-	})
-	shot(t, application, w.window, "gui-chart-edited")
+	}
 }
 
 // TestSorter: View > Slide Sorter shows the slides in a grid; the arrows

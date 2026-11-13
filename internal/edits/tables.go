@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -11,6 +12,7 @@ import (
 	"github.com/codemodify/office-shared/djot"
 	"github.com/codemodify/office-shared/doc"
 	"github.com/codemodify/office-shared/ops"
+	"github.com/codemodify/office-shared/ops/deckops"
 	"github.com/codemodify/office-shared/ui/docedit"
 	"github.com/codemodify/office-shared/ui/slideedit"
 )
@@ -189,4 +191,39 @@ func setTable(e *slideedit.Editor, text string) error {
 		blocks = append(blocks, strings.TrimRight(doc.Writer.Block(n), "\n"))
 	}
 	return setBody(e, sel[0], strings.Join(blocks, "\n\n"))
+}
+
+// setBody replaces a box's content (its Djot blocks) on the shown slide,
+// its attributes kept, with ops before it, as one undo step, the box
+// selected again.
+func setBody(e *slideedit.Editor, index int, body string, pre ...ops.Op) error {
+	sh := e.Result.Shapes[index].Shape
+	if sh.Kind != deck.Box {
+		return errors.New("only a box's content is set")
+	}
+	fence := ":::"
+	for strings.Contains(body, fence) {
+		fence += ":"
+	}
+	slide := fence + ":"
+	parsed := deck.Parse("{#s0}\n" + slide + " slide\n{#tmp}\n" + fence + " box\n" + body + "\n" + fence + "\n" + slide + "\n")
+	if len(parsed.Slides) != 1 || len(parsed.Slides[0].Shapes) != 1 {
+		return errors.New("the content does not read back")
+	}
+	box := &deck.Shape{Kind: deck.Box, Attr: sh.Attr.Clone(), Body: parsed.Slides[0].Shapes[0].Body}
+	s := e.Slide()
+	at := slices.Index(s.Shapes, sh)
+	if at < 0 || sh.ID() == "" {
+		return errors.New("the box is inside a group or has no id")
+	}
+	text := deckops.ShapeText(box)
+	if err := batch(e, append(pre, &deckops.DeleteBox{ID: sh.ID()}, &deckops.AddBox{Slide: s.ID(), At: at, Box: text})); err != nil {
+		return err
+	}
+	for i, q := range e.Result.Shapes {
+		if q.Shape.ID() == sh.ID() {
+			e.Select(i)
+		}
+	}
+	return nil
 }

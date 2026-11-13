@@ -143,14 +143,10 @@
     dialog#password .buttons button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
     dialog#grid { border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--text); box-shadow: var(--shadow); padding: 16px 18px; width: min(720px, 96vw); }
     dialog#grid::backdrop { background: rgba(0,0,0,.35); }
-    dialog#grid .head { display: flex; gap: 8px; align-items: center; margin: 6px 0 10px; }
-    dialog#grid .head[hidden] { display: none; }
     dialog#grid .cells { overflow: auto; max-height: 50vh; }
     dialog#grid table { border-collapse: collapse; width: 100%; }
     dialog#grid td { padding: 2px; }
     dialog#grid input, dialog#grid select { width: 100%; padding: 4px 6px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); color: var(--text); box-sizing: border-box; }
-    dialog#grid .head input { flex: 1; }
-    dialog#grid .head select { width: auto; }
     dialog#grid .problem { color: var(--danger); min-height: 1.4em; margin: 6px 0 0; }
     dialog#grid .buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 10px; }
     dialog#grid .buttons .grow { flex: 1; }
@@ -202,7 +198,6 @@
   </dialog>
   <dialog id="grid" aria-labelledby="gridTitle">
     <h3 id="gridTitle">Edit Table</h3>
-    <div class="head" id="gridHead"><label for="gridType">Type</label><select id="gridType"></select><label for="gridName">Title</label><input id="gridName" placeholder="No title" autocomplete="off"></div>
     <p id="gridText"></p>
     <div class="cells"><table id="gridCells"></table></div>
     <p class="problem" id="gridProblem" aria-live="polite"></p>

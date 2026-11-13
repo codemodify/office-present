@@ -35,10 +35,8 @@ type Clip struct {
 	Slide string            `json:"slide,omitempty"`
 	Boxes []string          `json:"boxes,omitempty"`
 	Media map[string][]byte `json:"media,omitempty"`
-	// Slides are whole slides copied (the sorter's, the thumbnails'),
-	// Parts the files of the chart workbooks they embed.
-	Slides []string          `json:"slides,omitempty"`
-	Parts  map[string][]byte `json:"parts,omitempty"`
+	// Slides are whole slides copied (the sorter's, the thumbnails').
+	Slides []string `json:"slides,omitempty"`
 }
 
 // Encode is the clip as the clipboard carries it.
@@ -348,7 +346,6 @@ func ShapesPicture(e *slideedit.Editor, format string) ([]byte, error) {
 	return out.Bytes(), err
 }
 
-
 // Slides copied: a clip whose Slides hold each slide's Djot (its id, its
 // boxes' ids and their animations' references renumbered when pasted).
 
@@ -372,18 +369,6 @@ func CopySlides(e *slideedit.Editor, indexes ...int) (*Clip, error) {
 				c.Media[m[1]] = data
 			}
 		}
-		for _, m := range partRef.FindAllStringSubmatch(text, -1) {
-			for _, name := range e.Doc.Bundle.Names() {
-				if strings.HasPrefix(name, m[1]+"/") {
-					if data, err := e.Doc.Bundle.Bytes(name); err == nil {
-						if c.Parts == nil {
-							c.Parts = map[string][]byte{}
-						}
-						c.Parts[name] = data
-					}
-				}
-			}
-		}
 	}
 	if len(c.Slides) == 0 {
 		return nil, nil
@@ -391,13 +376,10 @@ func CopySlides(e *slideedit.Editor, indexes ...int) (*Clip, error) {
 	return c, nil
 }
 
-// partRef finds an embed's workbook in the deck: src="parts/...".
-var partRef = regexp.MustCompile(`src="(parts/[^"]+)"`)
-
 // PasteSlides adds a clip's slides after the shown one, as one undo step,
 // and shows the first: every id new (the slides', their boxes', their
 // animations' references), their pictures added where the deck lacks
-// them, their charts' workbooks with them.
+// them.
 func PasteSlides(e *slideedit.Editor, data []byte) error {
 	var c Clip
 	if err := json.Unmarshal(data, &c); err != nil || len(c.Slides) == 0 {
@@ -406,13 +388,6 @@ func PasteSlides(e *slideedit.Editor, data []byte) error {
 	list, rename, err := clipMedia(e, c.Media)
 	if err != nil {
 		return err
-	}
-	for name, b := range c.Parts { // named by their contents: the same bytes again
-		if !e.Doc.Bundle.Has(name) {
-			if err := e.Doc.Bundle.Set(name, b); err != nil {
-				return err
-			}
-		}
 	}
 	used := e.Doc.Deck.IDsInUse()
 	n := len(e.Doc.Deck.Slides)

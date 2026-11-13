@@ -17,12 +17,11 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
-	"sync"
 
 	"github.com/codemodify/office-present/deckapi"
 	"github.com/codemodify/office-shared/bundle"
-	"github.com/codemodify/office-shared/chart"
 	"github.com/codemodify/office-shared/deck"
 	"github.com/codemodify/office-shared/deckbundle"
 	"github.com/codemodify/office-shared/doc"
@@ -34,13 +33,11 @@ import (
 	odp "github.com/codemodify/office-shared/odf/presentation"
 	"github.com/codemodify/office-shared/ooxml/opc"
 	"github.com/codemodify/office-shared/ooxml/pptx"
-	pl "github.com/codemodify/office-shared/pagelayout"
 	"github.com/codemodify/office-shared/render/image"
 	"github.com/codemodify/office-shared/render/image/svg"
 	"github.com/codemodify/office-shared/render/pdf"
 	"github.com/codemodify/office-shared/render/pdf/deckpdf"
 	"github.com/codemodify/office-shared/render/slide"
-	"github.com/codemodify/office-shared/render/slide/charts"
 )
 
 // The formats' IDs.
@@ -112,6 +109,16 @@ type Opened struct {
 // password: what is saved has none (office-shared writes no encryption).
 const Protected = "Its password can't be kept: what is saved here opens without one"
 
+// LegacyCharts is the compatibility bar's line for a deck saved before
+// the owner's 2026-11-13 decision (no embedding): its charts, live from a
+// workbook kept in the deck, open as their pictures, and the workbooks
+// are left out of the next save.
+const LegacyCharts = "Its charts are pictures now: a deck keeps no chart data (make charts in Sheets and paste them)"
+
+// legacyEmbed finds such a chart: an embed div (office-shared's
+// doc.LegacyEmbed).
+var legacyEmbed = regexp.MustCompile(`(?m)^:::+ embed[ \t]*$`)
+
 // Read reads a file's bytes, the format told by its name, into a deck.
 // An encrypted .ppt or .odp needs its password (password; nil: none):
 // without one the error is deckapi.ErrNeedsPassword, with a wrong one
@@ -131,6 +138,9 @@ func Read(name string, data, password []byte) (*Opened, error) {
 		if b, err = bundle.Read(bytes.NewReader(data), int64(len(data))); err == nil {
 			if b.Kind() != "xdeck" {
 				return nil, fmt.Errorf("%s is a .%s, not a presentation", filepath.Base(name), b.Kind())
+			}
+			if text, terr := b.Text("deck.dj"); terr == nil && legacyEmbed.MatchString(text) {
+				opened.Compat = append(opened.Compat, LegacyCharts)
 			}
 			opened.Deck, err = deckbundle.Open(b)
 		}
@@ -152,7 +162,7 @@ func Read(name string, data, password []byte) (*Opened, error) {
 	if err != nil {
 		return nil, passwordError(filepath.Base(name), err, len(password) > 0)
 	}
-	opened.Compat = Words(rep)
+	opened.Compat = append(opened.Compat, Words(rep)...)
 	// a password is sent only after ErrNeedsPassword: the file was encrypted
 	if len(password) > 0 && (format == ODP || format == PPT) {
 		opened.Protected = true
@@ -279,26 +289,8 @@ func write(d *deckbundle.Document, format string, w io.Writer) (*report.Report, 
 // media, the bundled faces alone (installed fonts: an open question for
 // the owner, office-shared's handover).
 func SlideOptions(d *deckbundle.Document) slide.Options {
-	o := slide.Options{Media: d.Media}
-	if lab := Labeler(); lab != nil && d.Bundle != nil {
-		o.Embed = charts.Embed(d.Bundle, lab, ChartOptions) // charts drawn live from their workbooks
-	}
-	return o
+	return slide.Options{Media: d.Media}
 }
-
-var labeler struct {
-	once sync.Once
-	lab  *pl.Labeler
-}
-
-// Labeler shapes the charts' texts (made once; nil when no font loads).
-func Labeler() *pl.Labeler {
-	labeler.once.Do(func() { labeler.lab, _ = pl.NewLabeler(pl.Options{}) })
-	return labeler.lab
-}
-
-// ChartOptions are how charts are drawn on slides.
-var ChartOptions = chart.Options{FontSize: 14}
 
 // PDFOptions are a PDF's: handouts (slides a page) and notes.
 type PDFOptions struct {

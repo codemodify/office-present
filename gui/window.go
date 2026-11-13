@@ -43,9 +43,8 @@ type deckWindow struct {
 	notice  *widgets.Label
 	bars    *widgets.FlexBox
 	show    *showWindow
-	setup   *setupPrompt // Set Up Slide Show, while it is up
-	chart   *chartPrompt // Edit Data, while it is up
-	sorter  *sorterView  // View > Slide Sorter, while it shows
+	setup   *setupPrompt  // Set Up Slide Show, while it is up
+	sorter  *sorterView   // View > Slide Sorter, while it shows
 	running *deckapi.Show // the daemon's show of this deck, when one runs
 	// presenter is the presenter view's switch (Slide Show > Presenter
 	// View), the settings' at first.
@@ -331,7 +330,6 @@ func (thisRef *deckWindow) hooks() appui.Hooks {
 			"insert.link":             thisRef.insertLink,
 			"slideshow.frombeginning": func() { thisRef.startShow(-1) },
 			"slideshow.setup":         func() { thisRef.setUpShow() },
-			"chart.editdata":          func() { thisRef.editChart() },
 			"view.sorter":             func() { thisRef.setSorter(thisRef.sorter == nil) },
 			"view.normal":             func() { thisRef.setSorter(false) },
 			"slideshow.fromcurrent": func() {
@@ -358,7 +356,7 @@ func (thisRef *deckWindow) hooks() appui.Hooks {
 			"view.normal":         func() bool { return thisRef.sorter == nil },
 			"view.menubar":        func() bool { return thisRef.ui.Ribbon.Prefs().MenuBar },
 		},
-		Enabled: map[string]func() bool{"chart.editdata": func() bool { _, ok := thisRef.selectedChart(); return ok }, "view.sorter": always, "view.normal": always, "file.new": always, "file.open": always, "file.options": always, "view.menubar": always,
+		Enabled: map[string]func() bool{"view.sorter": always, "view.normal": always, "file.new": always, "file.open": always, "file.options": always, "view.menubar": always,
 			"slideshow.presenter": always, "slideshow.setup": always},
 	}
 }

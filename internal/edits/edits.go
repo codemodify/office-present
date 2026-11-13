@@ -308,12 +308,6 @@ func Apply(e *slideedit.Editor, registry *Commands, in deckapi.EditInput) error 
 			return errors.New("put the caret in a table's cell first")
 		}
 		return t.NextCell(in.By < 0)
-	case deckapi.CommandChart:
-		e.StopEditing()
-		return insertChart(e, in.Text)
-	case deckapi.CommandChartData:
-		e.StopEditing()
-		return setChart(e, in.Text)
 	case deckapi.CommandTableCells:
 		e.StopEditing()
 		return setTable(e, in.Text)

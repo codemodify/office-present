@@ -148,10 +148,10 @@ func TestCopyPasteShapes(t *testing.T) {
 	}
 }
 
-// TestCopyPasteSlides: two slides (one with an animated box, a picture and
-// a chart) copied and pasted after the shown one, every id new, the
-// animation following its box, the pictures and the workbook along; into
-// another deck too; one undo step.
+// TestCopyPasteSlides: two slides (one with an animated box and a
+// picture) copied and pasted after the shown one, every id new, the
+// animation following its box, the pictures along; into another deck too;
+// one undo step.
 func TestCopyPasteSlides(t *testing.T) {
 	d, err := templates.New("harbour")
 	if err != nil {
@@ -163,10 +163,9 @@ func TestCopyPasteSlides(t *testing.T) {
 	p.must(deckapi.EditInput{Command: deckapi.CommandShape, Text: "star", Reselect: true})
 	p.must(deckapi.EditInput{Command: deckapi.CommandAnimate, Text: "fade"})
 	p.must(deckapi.EditInput{Command: deckapi.CommandPicture, Data: pngBytes(30, 20), Name: "logo.png", Text: "Logo"})
-	p.must(deckapi.EditInput{Command: deckapi.CommandChart, Text: "bar"})
 	clip, err := CopySlides(m, 1, 2)
-	if err != nil || clip == nil || len(clip.Slides) != 2 || len(clip.Media) != 2 || len(clip.Parts) != 2 {
-		t.Fatalf("copied %v slides, %v media, %v part files: %v", len(clip.Slides), len(clip.Media), len(clip.Parts), err)
+	if err != nil || clip == nil || len(clip.Slides) != 2 || len(clip.Media) != 1 {
+		t.Fatalf("copied %v slides, %v media: %v", len(clip.Slides), len(clip.Media), err)
 	}
 	count := m.Count()
 	m.Go(3)
@@ -204,19 +203,10 @@ func TestCopyPasteSlides(t *testing.T) {
 	other, _ := templates.New("paper")
 	q := newPair(t, other)
 	q.must(deckapi.EditInput{Command: deckapi.CommandPasteSlides, Data: clip.Encode(), Reselect: true})
-	text := string(q.mirror.Doc.Deck.Canonical())
-	src := embedSrc(text)
-	if src == "" || !q.mirror.Doc.Bundle.Has(src+"/sheets/data.grid") || !q.daemon.Doc.Bundle.Has(src+"/sheets/data.grid") {
-		t.Fatalf("the chart's workbook did not come along (%q)", src)
-	}
-	read := false
-	for _, sh := range q.mirror.Doc.Deck.Slides[1].Shapes {
-		if _, ok := ChartOf(q.mirror.Doc.Bundle, sh); ok {
-			read = true
+	for name := range clip.Media {
+		if !q.mirror.Doc.Bundle.Has(name) || !q.daemon.Doc.Bundle.Has(name) {
+			t.Fatalf("the picture %s did not come along", name)
 		}
-	}
-	if !read {
-		t.Fatal("the pasted chart does not read")
 	}
 	if err := p.do(deckapi.EditInput{Command: deckapi.CommandPasteShapes, Data: clip.Encode()}); err == nil {
 		t.Fatal("slides pasted as shapes")

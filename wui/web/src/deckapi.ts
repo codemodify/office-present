@@ -23,12 +23,6 @@ export interface Box {
 	rotate?: string;
 }
 
-export interface ChartData {
-	type: string;
-	title?: string;
-	rows: Array<string[] | null> | null;
-}
-
 export interface CloseInput {
 	session: string;
 	discard?: boolean;
@@ -252,7 +246,6 @@ export interface Shape {
 	animation?: string;
 	text: Text;
 	table?: Array<string[] | null> | null;
-	chart?: ChartData | null;
 }
 
 export interface ShapesClip {
@@ -495,8 +488,6 @@ export const CommandSlide = "slide";
 export const CommandTable = "table";
 export const CommandNextCell = "nextcell";
 export const CommandTableCells = "tablecells";
-export const CommandChart = "chart";
-export const CommandChartData = "chartdata";
 export const CommandPasteSlides = "pasteslides";
 export const CommandPasteShapes = "pasteshapes";
 export const Stale = "stale";

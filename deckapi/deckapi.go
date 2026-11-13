@@ -308,8 +308,6 @@ const (
 	CommandTable         = "table"         // a table of Text "<rows>x<columns>" as a box in the middle, the caret in its first cell
 	CommandNextCell      = "nextcell"      // the caret to the next cell (By -1: the previous); past the last, a new row
 	CommandTableCells    = "tablecells"    // the selected box's table's cells set to Text, JSON rows of cells' text (a cell's marks kept where its text is unchanged)
-	CommandChart         = "chart"         // a chart of type Text (column, bar, line, pie) with sample data as a box in the middle
-	CommandChartData     = "chartdata"     // the selected chart's type, title and data set to Text, JSON ({"type", "title", "rows"}: the series' names first, then a row a category)
 	CommandPasteSlides   = "pasteslides"   // Data: slides copied (CopyShapes' Native with Slides) added after the shown slide, the first shown
 	CommandPasteShapes   = "pasteshapes"   // Data: shapes copied (CopyShapes' Native) added on the shown slide, selected
 )
@@ -335,15 +333,6 @@ type EditInput struct {
 	Y        float64 `json:"y,omitempty"`
 	By       int     `json:"by,omitempty"`
 	Boxes    []Box   `json:"boxes,omitempty"`
-}
-
-// ChartData is a chart's kind (column, bar, line, pie, ...), title and
-// data: the first row the series' names (its first cell unused), each
-// row after a category's name then its values (numbers, or empty).
-type ChartData struct {
-	Type  string     `json:"type"`
-	Title string     `json:"title,omitempty"`
-	Rows  [][]string `json:"rows"`
 }
 
 // CopyInput is a place whose selected shapes are copied.
@@ -568,8 +557,6 @@ type Shape struct {
 	// Table is its first table's cells as text, row by row (none: no
 	// table), which CommandTableCells sets.
 	Table [][]string `json:"table,omitempty"`
-	// Chart is the chart it holds, made here (CommandChartData sets it).
-	Chart *ChartData `json:"chart,omitempty"`
 }
 
 // Text is a text container's blocks.

@@ -3,6 +3,8 @@ package formats
 import (
 	"bytes"
 	"errors"
+	"image"
+	"image/png"
 	"io"
 	"os"
 	"path/filepath"
@@ -21,6 +23,51 @@ func TestOf(t *testing.T) {
 		if got := Of(name); got != want {
 			t.Errorf("%s: %q, want %q", name, got, want)
 		}
+	}
+}
+
+// TestLegacyChart: a deck saved with a chart embedding its workbook
+// (before 2026-11-13) opens with the chart as its picture, the bar saying
+// so, and saves without the workbook.
+func TestLegacyChart(t *testing.T) {
+	b := bundle.New("xdeck", "p2x7v5h3")
+	deckText := "{#s1 layout=blank}\n::::: slide\n{#b1 x=2cm y=2cm w=12cm h=8cm}\n:::: box\n{src=\"parts/chart-1.xsheet\" chart=chart}\n::: embed\n![Sales](media/chart-1-0a1b2c3d.png)\n:::\n::::\n:::::\n"
+	for name, data := range map[string]string{"deck.dj": deckText, "media/chart-1-0a1b2c3d.png": string(pngOf(8, 6)),
+		"parts/chart-1.xsheet/bundle.toml": "format = \"xsheet 1.0\"\nid = \"c1\"\nsheets = [\"data\"]\n", "parts/chart-1.xsheet/sheets/data.grid": "x"} {
+		if err := b.Set(name, []byte(data)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var buf bytes.Buffer
+	if err := b.Write(&buf); err != nil {
+		t.Fatal(err)
+	}
+	opened, err := Read("old.xdeck", buf.Bytes(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(opened.Compat) != 1 || opened.Compat[0] != LegacyCharts {
+		t.Errorf("the bar says %q", opened.Compat)
+	}
+	saved, err := Bundle(opened.Deck)
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, err := bundle.Read(bytes.NewReader(saved), int64(len(saved)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	text, _ := again.Text("deck.dj")
+	if strings.Contains(text, "embed") || strings.Contains(text, "parts/") || !strings.Contains(text, "![Sales](media/chart-1-0a1b2c3d.png)") {
+		t.Errorf("saved deck.dj:\n%s", text)
+	}
+	for _, name := range again.Names() {
+		if strings.HasPrefix(name, "parts/") {
+			t.Errorf("%s saved", name)
+		}
+	}
+	if !again.Has("media/chart-1-0a1b2c3d.png") {
+		t.Error("the chart's picture was not saved")
 	}
 }
 
@@ -205,4 +252,12 @@ func FuzzRead(f *testing.F) {
 			t.Fatal("no deck and no error")
 		}
 	})
+}
+
+// pngOf is a w × h grey PNG.
+func pngOf(w, h int) []byte {
+	img := image.NewGray(image.Rect(0, 0, w, h))
+	var buf bytes.Buffer
+	_ = png.Encode(&buf, img)
+	return buf.Bytes()
 }

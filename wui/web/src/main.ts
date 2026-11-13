@@ -17,7 +17,7 @@
 import { connect, NotConnectedError, RemoteError, type Status } from "app-client-typescript";
 import {
 	CommandAnimate, CommandBackspace, CommandCut, CommandDelete, CommandEnter, CommandGeometry, CommandLayout, CommandLineBreak, CommandLink,
-	CommandChart, CommandChartData, CommandMoveSlide, CommandNewSlide, CommandNudge, CommandPaste, CommandPasteShapes, CommandPasteSlides, CommandPicture, CommandSection, CommandShape, CommandShapes, CommandSize,
+	CommandMoveSlide, CommandNewSlide, CommandNudge, CommandPaste, CommandPasteShapes, CommandPasteSlides, CommandPicture, CommandSection, CommandShape, CommandShapes, CommandSize,
 	CodeNeedsPassword, CodeWrongPassword,
 	CommandTab, CommandTable, CommandTableCells, CommandTheme, CommandTransition, CommandTransitionAll, CommandType, newPresentations, presentationsStates,
 	ShowBlack, ShowEnd, ShowGoTo, ShowNext, ShowPause, ShowPrev, ShowReset, ShowResume, ShowStart, ShowWhite, Stale, StateEvent, Unsaved,
@@ -438,8 +438,8 @@ function pressShape(event: MouseEvent, i: number, element: HTMLElement, scale: n
 
 function beginEditing(i: number): void {
 	const shape = view?.shapes?.[i];
-	if (shape?.chart || shape?.table) {
-		// a table's cells and a chart's data are edited in a dialog
+	if (shape?.table) {
+		// a table's cells are edited in a dialog
 		selected = [i];
 		touch();
 		void renderStage();
@@ -650,10 +650,9 @@ async function send(command: string, extra: Partial<EditInput>, place: Place, re
 		}
 		view = await api.View({ session: current, slide });
 		if (view.slides?.map((s) => s.id).join(",") !== before) staleAll = true;
-		// a table's cells and a chart's data are edited in a dialog, not
-		// in place: the caret the daemon put in a new table's first cell
+		// a table's cells are edited in a dialog, not in place: the caret the daemon put in a new table's first cell
 		// leaves the table selected here
-		if (editing && (view.shapes?.[editing.shape]?.table || view.shapes?.[editing.shape]?.chart)) editing = null;
+		if (editing && view.shapes?.[editing.shape]?.table) editing = null;
 		await renderStage();
 		if (editing && touched === mark) placeSelection(editing.element, result.place.selection);
 		if (touched === mark && (wasNotes || result.place.notes)) {
@@ -960,59 +959,35 @@ const transitions = ["none", "fade", "push", "wipe", "split", "reveal", "cover",
 const effects = ["none", "appear", "fade", "fly-in", "zoom", "wipe"];
 
 const tableSizes = ["2x2", "2x3", "3x3", "3x4", "4x4", "5x3", "5x5"];
-const chartTypes = ["column", "bar", "line", "pie"];
 
-// editGrid edits the selected table's cells, or chart's type, title and
-// data, in a dialog of inputs (the page draws no caret in a table's
+// editGrid edits the selected table's cells in a dialog of inputs (the page draws no caret in a table's
 // cells): rows and columns added or taken away, OK sends them as one
 // command (one undo step), Cancel or Escape nothing.
 function editGrid(i: number): void {
 	const shape = view?.shapes?.[i];
-	const chart = shape?.chart ?? null;
 	const table = shape?.table ?? null;
-	if (!shape || (!chart && !table)) {
-		toast("Select a table or a chart first");
+	if (!shape || !table) {
+		toast("Select a table first");
 		return;
 	}
 	const at: Place = { slide, shapes: [i], selection: { anchor: { c: "", at: 0 }, head: { c: "", at: 0 } } };
-	let rows: string[][] = ((chart ? chart.rows : table) ?? []).map((r) => [...(r ?? [])]);
+	let rows: string[][] = table.map((r) => [...(r ?? [])]);
 	const dialog = $("grid") as HTMLDialogElement;
 	const cells = $("gridCells");
-	const kind = $("gridType") as HTMLSelectElement;
-	const name = $("gridName") as HTMLInputElement;
-	$("gridTitle").textContent = chart ? "Edit Data" : "Edit Table";
-	$("gridText").textContent = chart ? "The series across, a category a row (values are numbers):" : "The first row is the header:";
-	$("gridHead").hidden = !chart;
-	$("gridAddRow").textContent = chart ? "Add category" : "Add row";
-	$("gridAddCol").textContent = chart ? "Add series" : "Add column";
-	$("gridDelRow").textContent = chart ? "Remove category" : "Remove row";
-	$("gridDelCol").textContent = chart ? "Remove series" : "Remove column";
+	$("gridTitle").textContent = "Edit Table";
+	$("gridText").textContent = "The first row is the header:";
 	$("gridProblem").textContent = "";
-	if (chart) {
-		kind.replaceChildren(...[...new Set([...chartTypes, chart.type])].map((v) => {
-			const o = document.createElement("option");
-			o.value = v;
-			o.textContent = title(v);
-			return o;
-		}));
-		kind.value = chart.type;
-		name.value = chart.title ?? "";
-	}
-	const minRows = chart ? 2 : 1, minCols = chart ? 2 : 1;
+	const minRows = 1, minCols = 1;
 	const draw = () => {
 		cells.replaceChildren();
 		rows.forEach((row, r) => {
 			const tr = document.createElement("tr");
 			row.forEach((v, c) => {
 				const td = document.createElement("td");
-				if (chart && r === 0 && c === 0) {
-					tr.appendChild(td);
-					return;
-				}
 				const input = document.createElement("input");
 				input.value = v;
 				input.autocomplete = "off";
-				input.setAttribute("aria-label", chart ? (r === 0 ? `Series ${c} name` : c === 0 ? `Category ${r} name` : `Category ${r}, series ${c}`) : `Row ${r + 1}, column ${c + 1}`);
+				input.setAttribute("aria-label", `Row ${r + 1}, column ${c + 1}`);
 				input.addEventListener("input", () => { rows[r][c] = input.value; });
 				td.appendChild(input);
 				tr.appendChild(td);
@@ -1022,12 +997,8 @@ function editGrid(i: number): void {
 	};
 	draw();
 	const change = (f: () => void) => () => { f(); draw(); };
-	const addRow = change(() => {
-		const row = rows[0].map(() => "");
-		if (chart) row[0] = `Category ${rows.length}`;
-		rows.push(row);
-	});
-	const addCol = change(() => { rows = rows.map((row, r) => [...row, chart && r === 0 ? `Series ${row.length}` : ""]); });
+	const addRow = change(() => { rows.push(rows[0].map(() => "")); });
+	const addCol = change(() => { rows = rows.map((row) => [...row, ""]); });
 	const delRow = change(() => { if (rows.length > minRows) rows.pop(); });
 	const delCol = change(() => { if (rows[0].length > minCols) rows = rows.map((row) => row.slice(0, -1)); });
 	const finish = () => {
@@ -1037,18 +1008,8 @@ function editGrid(i: number): void {
 		if (dialog.open) dialog.close();
 	};
 	const ok = () => {
-		if (chart) {
-			const bad = rows.slice(1).flatMap((row) => row.slice(1)).find((v) => v.trim() !== "" && isNaN(Number(v.replace(/,/g, ""))));
-			if (bad !== undefined) {
-				$("gridProblem").textContent = `“${bad}” is not a number.`;
-				return;
-			}
-			finish();
-			edit(CommandChartData, { text: JSON.stringify({ type: kind.value, title: name.value, rows }) }, at);
-		} else {
-			finish();
-			edit(CommandTableCells, { text: JSON.stringify(rows) }, at);
-		}
+		finish();
+		edit(CommandTableCells, { text: JSON.stringify(rows) }, at);
 	};
 	const cancel = (event?: Event) => {
 		event?.preventDefault();
@@ -1108,8 +1069,6 @@ function groups(): Item[][] {
 				[{ id: "table", label: "Table…", basic: true, run: () => undefined, enabled: has, choices: tableSizes.map((v) => ({ value: v, label: v.replace("x", " × ") + " table" })) },
 					{ id: "table.edit", label: "Edit table", title: "The selected table's cells (Enter)", basic: true, run: () => editGrid(selected[0]), enabled: () => selected.length === 1 && !!view?.shapes?.[selected[0]]?.table }],
 				[{ id: "insert.picture", label: "Picture", basic: true, run: () => $("picture").click(), enabled: has }],
-				[{ id: "chart", label: "Chart…", basic: true, run: () => undefined, enabled: has, choices: chartTypes.map((v) => ({ value: v, label: title(v) + " chart" })) },
-					{ id: "chart.editdata", label: "Edit data", title: "The selected chart's type, title and data (Enter)", basic: true, run: () => editGrid(selected[0]), enabled: () => selected.length === 1 && !!view?.shapes?.[selected[0]]?.chart }],
 				[{ id: "insert.textbox", label: "Text box", basic: true, run: () => edit("insert.textbox"), enabled: has },
 					{ id: "shape", label: "Shapes…", basic: true, run: () => undefined, enabled: has, choices: shapes.map(([value, label]) => ({ value, label })) }],
 				[{ id: "insert.link", label: "Link", title: "Link (Ctrl+K)", basic: true, run: insertLink, enabled: () => !!editing }],
@@ -1226,7 +1185,6 @@ function renderRibbon(): void {
 					else if (item.id === "layout") edit(CommandLayout, { text: value });
 					else if (item.id === "shape") edit(CommandShape, { text: value });
 					else if (item.id === "table") edit(CommandTable, { text: value });
-					else if (item.id === "chart") edit(CommandChart, { text: value });
 				});
 				element.appendChild(select);
 				continue;
