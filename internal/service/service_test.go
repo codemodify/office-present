@@ -506,3 +506,33 @@ func TestCopyShapes(t *testing.T) {
 		t.Fatalf("nothing selected copied %d bytes: %v", len(empty.Native), err)
 	}
 }
+
+// TestShapeTyping: the WUI's path (no mirror; each edit sent at the place
+// the daemon's last result gave): a shape added by Insert > Shapes, then
+// typed into, its text in the deck.
+func TestShapeTyping(t *testing.T) {
+	ctx := context.Background()
+	s, _ := newService(t, "")
+	session, err := s.New(ctx, deckapi.NewInput{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.Edit(ctx, deckapi.EditInput{Session: session.ID, Rev: session.Rev, Command: deckapi.CommandShape, Text: "ellipse", Reselect: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Place.Shapes) != 1 {
+		t.Fatalf("the shape is not selected: %+v", got.Place)
+	}
+	for _, text := range []string{"In", " the shape"} {
+		if got, err = s.Edit(ctx, deckapi.EditInput{Session: session.ID, Rev: got.Rev, Place: got.Place, Command: deckapi.CommandType, Text: text, Reselect: true}); err != nil {
+			t.Fatalf("typing %q: %v", text, err)
+		}
+	}
+	m := newMirror(t, s, session.ID)
+	shapes := m.e.Slide().Shapes
+	shape := shapes[len(shapes)-1]
+	if preset, _ := shape.Attr.Get("shape"); preset != "ellipse" || shape.Body == nil || shape.Body.PlainText() != "In the shape" {
+		t.Fatalf("the ellipse's text: %+v\n%s", shape, m.e.Doc.Deck.Canonical())
+	}
+}

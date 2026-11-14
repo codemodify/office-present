@@ -51,3 +51,28 @@ func TestFormatShapeAndFonts(t *testing.T) {
 	})
 	shot(t, d, "tui-format-shape")
 }
+
+// TestShapeTyping: a shape added by Insert > Shapes takes typing at once,
+// its text in the daemon's deck and the mirror's.
+func TestShapeTyping(t *testing.T) {
+	d, app, s := start(t, 160, nil, false)
+	e := app.current.mirror.Editor
+	if err := app.ui.Registry.Run("shape.rect", commands.ViaButton); err != nil {
+		t.Fatal(err)
+	}
+	wait(t, d, "the shape", func() bool { return !app.current.mirror.Syncing() && e.CanFormatShapes() })
+	d.Type("In the rectangle")
+	id := app.current.mirror.Session.ID
+	t.Cleanup(func() {
+		if t.Failed() {
+			t.Logf("editing %v, selected %v, the deck:\n%s", e.Editing(), e.Selected(), deckText(t, s, id))
+		}
+	})
+	wait(t, d, "the daemon's shape text", func() bool {
+		return !app.current.mirror.Syncing() && strings.Contains(deckText(t, s, id), "In the rectangle")
+	})
+	shapes := e.Slide().Shapes
+	if last := shapes[len(shapes)-1]; last.Body == nil || last.Body.PlainText() != "In the rectangle" {
+		t.Fatalf("the mirror's shape holds %q", last.Body.PlainText())
+	}
+}

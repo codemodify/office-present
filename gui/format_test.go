@@ -67,3 +67,30 @@ func TestFormatShapeAndFonts(t *testing.T) {
 	}
 	shot(t, application, w.window, "gui-format-shape")
 }
+
+// TestShapeTyping: a shape added by Insert > Shapes takes typing at once,
+// its text in the daemon's deck and the mirror's.
+func TestShapeTyping(t *testing.T) {
+	application, app, s := start(t)
+	w := app.order[0]
+	e := w.mirror.Editor
+	if err := w.ui.Registry.Run("shape.ellipse", commands.ViaButton); err != nil {
+		t.Fatal(err)
+	}
+	wait(t, application, "the shape", func() bool { return !w.mirror.Syncing() && e.CanFormatShapes() })
+	w.window.RequestFocus(w.view)
+	w.window.Type("In the ellipse")
+	id := w.mirror.Session.ID
+	t.Cleanup(func() {
+		if t.Failed() {
+			t.Logf("editing %v, selected %v, the deck:\n%s", e.Editing(), e.Selected(), deckText(t, s, id))
+		}
+	})
+	wait(t, application, "the daemon's shape text", func() bool {
+		return !w.mirror.Syncing() && strings.Contains(deckText(t, s, id), "In the ellipse")
+	})
+	shapes := e.Slide().Shapes
+	if last := shapes[len(shapes)-1]; last.Body == nil || last.Body.PlainText() != "In the ellipse" {
+		t.Fatalf("the mirror's shape holds %q", last.Body.PlainText())
+	}
+}

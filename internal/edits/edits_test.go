@@ -277,6 +277,57 @@ func TestNewSlideAndTextBox(t *testing.T) {
 	}
 }
 
+// TestShapeTyping: a shape just added by Insert > Shapes (its box holds
+// no text) is typed into in both editors, as the GUI, the TUI and the WUI
+// all send it (CommandShape, then CommandType); Enter after typing makes
+// a second paragraph; a paste of two lines into a fresh shape too.
+func TestShapeTyping(t *testing.T) {
+	d, err := formats.Blank()
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := newPair(t, d)
+	m := p.mirror
+	shapeText := func(e *slideedit.Editor) string {
+		sel := e.Selected()
+		if len(sel) != 1 || sel[0] >= len(e.Result.Shapes) || e.Result.Shapes[sel[0]].Shape.Body == nil {
+			return "<no shape selected>"
+		}
+		return e.Result.Shapes[sel[0]].Shape.Body.PlainText()
+	}
+	for _, preset := range Shapes {
+		m.StopEditing()
+		p.must(deckapi.EditInput{Command: deckapi.CommandShape, Text: preset})
+		p.must(deckapi.EditInput{Command: deckapi.CommandType, Text: "in " + preset})
+		p.same(preset)
+		if got := shapeText(m); got != "in "+preset {
+			t.Fatalf("%s: the shape holds %q", preset, got)
+		}
+	}
+	m.StopEditing()
+	p.must(deckapi.EditInput{Command: deckapi.CommandShape, Text: "star"})
+	p.must(deckapi.EditInput{Command: deckapi.CommandType, Text: "first"})
+	p.must(deckapi.EditInput{Command: deckapi.CommandEnter})
+	p.must(deckapi.EditInput{Command: deckapi.CommandType, Text: "second"})
+	p.same("enter")
+	if got := shapeText(m); got != "first\nsecond" {
+		t.Fatalf("after Enter the shape holds %q", got)
+	}
+	m.StopEditing()
+	p.must(deckapi.EditInput{Command: deckapi.CommandShape, Text: "callout"})
+	p.must(deckapi.EditInput{Command: deckapi.CommandPaste, Text: "one\ntwo"})
+	p.same("paste")
+	if got := shapeText(m); got != "one\ntwo" {
+		t.Fatalf("after a paste the shape holds %q", got)
+	}
+	text := string(p.daemon.Doc.Deck.Canonical())
+	for _, want := range []string{"shape=ellipse", "in ellipse", "in callout", "second", "one", "two"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("%q not in\n%s", want, text)
+		}
+	}
+}
+
 func TestView(t *testing.T) {
 	d, err := templates.New("plain")
 	if err != nil {
