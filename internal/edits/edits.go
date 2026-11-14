@@ -44,8 +44,20 @@ var Local = map[string]bool{"edit.undo": true, "edit.redo": true, "edit.selectal
 
 // Text are the text's commands a slide offers (docedit's): they edit the
 // text at the caret, or all of a selected shape's text.
-var Text = []string{"home.bold", "home.italic", "home.underline", "home.strike", "home.subscript", "home.superscript",
-	"home.highlight", "home.align.left", "home.align.center", "home.align.right", "home.align.justify", "home.bullets", "home.numbering"}
+var Text = append([]string{"home.bold", "home.italic", "home.underline", "home.strike", "home.subscript", "home.superscript",
+	"home.highlight", "home.align.left", "home.align.center", "home.align.right", "home.align.justify", "home.bullets", "home.numbering"},
+	Colors...)
+
+// Colors are the font colour menu's commands (docedit's ColorCommands
+// but its button, whose colour, the last one chosen, each editor keeps
+// for itself): Automatic, then docedit's FontColors.
+var Colors = func() []string {
+	out := []string{"home.color.auto"}
+	for _, c := range docedit.FontColors {
+		out = append(out, "home.color."+c.ID)
+	}
+	return out
+}()
 
 // Options are how a deck's slides are laid out for editing.
 func Options(d *deckbundle.Document) render.Options { return formats.SlideOptions(d) }
@@ -317,6 +329,24 @@ func Apply(e *slideedit.Editor, registry *Commands, in deckapi.EditInput) error 
 	case deckapi.CommandPasteShapes:
 		e.StopEditing()
 		return PasteShapes(e, in.Data)
+	case deckapi.CommandFont:
+		if !e.CanFormatText() {
+			return errNoText
+		}
+		if err := e.SetFontFamily(in.Text); err != nil {
+			return fmt.Errorf("no font %q", in.Text)
+		}
+		return nil
+	case deckapi.CommandFontSize:
+		if !e.CanFormatText() {
+			return errNoText
+		}
+		if err := e.SetFontSize(in.Text); err != nil {
+			return fmt.Errorf("a font size is a number of points from 1 to 1638, not %q", in.Text)
+		}
+		return nil
+	case deckapi.CommandFill, deckapi.CommandOutline, deckapi.CommandOutlineWidth:
+		return formatShapes(e, in)
 	}
 	if in.Command == "home.newslide" {
 		return newSlide(e, "")
@@ -613,4 +643,29 @@ func Hash(d *deckbundle.Document) string {
 // Box is a box's geometry as its attributes hold it, for Geometry.
 func Box(ref string, sh *deck.Shape) deckapi.Box {
 	return deckapi.Box{Ref: ref, X: sh.Attr.Value("x"), Y: sh.Attr.Value("y"), W: sh.Attr.Value("w"), H: sh.Attr.Value("h"), Rotate: sh.Attr.Value("rotate")}
+}
+
+var errNoShape = errors.New("select a shape or a text box first")
+
+// formatShapes sets the selected boxes' fill, outline colour or outline
+// width (Format Shape), one undo step.
+func formatShapes(e *slideedit.Editor, in deckapi.EditInput) error {
+	if !e.CanFormatShapes() {
+		return errNoShape
+	}
+	var err error
+	switch in.Command {
+	case deckapi.CommandFill:
+		err = e.SetShapeFill(in.Text)
+	case deckapi.CommandOutline:
+		err = e.SetShapeOutline(in.Text)
+	default:
+		if err = e.SetShapeOutlineWidth(in.Text); err != nil {
+			return fmt.Errorf("an outline width is a length from 0 to 100 points, not %q", in.Text)
+		}
+	}
+	if err != nil {
+		return fmt.Errorf("%q is not a colour (#rrggbb, a theme colour or none)", in.Text)
+	}
+	return nil
 }

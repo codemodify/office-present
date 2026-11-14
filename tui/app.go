@@ -419,6 +419,8 @@ func (thisRef *tuiApp) hooks() appui.Hooks {
 		}
 	}
 	return appui.Hooks{
+		Fonts:    func() []string { return thisRef.state.Fonts },
+		Generics: func() map[string]string { return thisRef.state.Generics },
 		Run: map[string]func(){
 			"file.new":        func() { thisRef.newDeck("") },
 			"file.open":       thisRef.open,

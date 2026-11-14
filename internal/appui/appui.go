@@ -11,6 +11,7 @@
 package appui
 
 import (
+	"image/color"
 	"slices"
 	"strings"
 
@@ -33,6 +34,11 @@ type Hooks struct {
 	// Enabled, by command ID, says when a hook can run (nil: whenever a
 	// deck is open).
 	Enabled map[string]func() bool
+	// Fonts are the families the daemon lays slides out with, Generics
+	// the faces its generic families are drawn in (deckapi.State's): the
+	// font box shows when Fonts is given.
+	Fonts    func() []string
+	Generics func() map[string]string
 }
 
 // App is the commands and the ribbon of a window.
@@ -40,6 +46,10 @@ type App struct {
 	Registry *commands.Registry
 	Ribbon   *ribbon.Ribbon
 	mirror   func() *mirror.Mirror
+	hooks    Hooks
+	// swatches are the colour dropdowns' swatches (the colour at the
+	// selection).
+	swatches map[string]func() color.Color
 }
 
 // own are the UI's commands: their words, keys and icons; the hook runs.
@@ -84,7 +94,8 @@ var own = []commands.Command{
 var TableSizes = []string{"2x2", "2x3", "3x3", "3x4", "4x4", "5x3", "5x5"}
 
 // dropIcons are the dropdowns' stock icons (R147).
-var dropIcons = map[string]string{"home.shapes": "shapes", "insert.shapes": "shapes", "home.newslidegallery": "slide", "home.layout": "layout", "insert.tables": "table-insert"}
+var dropIcons = map[string]string{"home.shapes": "shapes", "insert.shapes": "shapes", "home.newslidegallery": "slide", "home.layout": "layout", "insert.tables": "table-insert",
+	"home.color": "text-color"}
 
 // Layouts are the standard layouts the New slide and Layout galleries
 // offer (the themes' six), with their words.
@@ -112,7 +123,7 @@ func title(s string) string {
 // Build makes a window's commands and ribbon: m is the window's mirror
 // (nil until its deck is loaded).
 func Build(m func() *mirror.Mirror, hooks Hooks) (*App, error) {
-	a := &App{Registry: commands.New(), mirror: m}
+	a := &App{Registry: commands.New(), mirror: m, hooks: hooks}
 	ready := func() bool { x := m(); return x != nil && x.Ready() }
 	editor := func() *slideedit.Editor { return m().Editor }
 	do := func(in deckapi.EditInput) func() {
@@ -247,6 +258,7 @@ func Build(m func() *mirror.Mirror, hooks Hooks) (*App, error) {
 				return got == effect || got == "" && effect == "none"
 			}})
 	}
+	a.formatCommands(ready, editor, do)
 	// undo and redo: the daemon's history
 	a.Registry.MustAdd(
 		&commands.Command{ID: "edit.undo", Label: "Undo", Icon: "undo", Keys: []string{"ctrl+z"},
@@ -301,7 +313,7 @@ func (thisRef *App) tabs() []*ribbon.Tab {
 	}
 	dropdown := func(id, label, tip string, choices []string) ribbon.Item {
 		if thisRef.Registry.Get(id) == nil {
-			thisRef.Registry.MustAdd(&commands.Command{ID: id, Label: label, Icon: dropIcons[id], Run: func() {}})
+			thisRef.Registry.MustAdd(&commands.Command{ID: id, Label: label, Icon: dropIcons[id], Run: func() {}, Swatch: thisRef.swatches[id]})
 		}
 		it := ribbon.Item{Kind: ribbon.Dropdown, Command: id, Label: label, KeyTip: tip}
 		for _, c := range choices {
@@ -347,12 +359,16 @@ func (thisRef *App) tabs() []*ribbon.Tab {
 		group("slides", "Slides", B(large(btn("home.newslide", "I"))), B(dropdown("home.newslidegallery", "Layouts", "E", ids("newslide.", layouts...))),
 			B(dropdown("home.layout", "Layout", "L", ids("layout.", layouts...))), B(btn("home.duplicate", "D")), btn("home.deleteslide", "Y"),
 			btn("home.section", "T")),
-		group("font", "Font", B(tog("home.bold", "1")), B(tog("home.italic", "2")), B(tog("home.underline", "3")),
-			tog("home.strike", "4"), tog("home.subscript", "5"), tog("home.superscript", "6")),
+		group("font", "Font", append(thisRef.fontBoxes(), B(tog("home.bold", "1")), B(tog("home.italic", "2")), B(tog("home.underline", "3")),
+			tog("home.strike", "4"), tog("home.subscript", "5"), tog("home.superscript", "6"),
+			B(dropdown("home.color", "Font colour", "OC", edits.Colors)))...),
 		group("paragraph", "Paragraph", B(tog("home.bullets", "U")), B(tog("home.numbering", "N")),
 			B(tog("home.align.left", "AL")), B(tog("home.align.center", "AC")), B(tog("home.align.right", "AR")), tog("home.align.justify", "AJ")),
 		group("drawing", "Drawing", B(dropdown("home.shapes", "Shapes", "SH", ids("shape.", edits.Shapes...))),
-			B(btn("arrange.front", "F")), btn("arrange.forward", "W"), btn("arrange.backward", "B"), B(btn("arrange.back", "K"))),
+			B(btn("arrange.front", "F")), btn("arrange.forward", "W"), btn("arrange.backward", "B"), B(btn("arrange.back", "K")),
+			B(dropdown("format.fill", "Shape Fill", "GF", append([]string{"format.fill.none"}, ids("format.fill.", colourIDs()...)...))),
+			B(dropdown("format.outline", "Shape Outline", "GO", append([]string{"format.outline.none"}, ids("format.outline.", colourIDs()...)...))),
+			dropdown("format.weight", "Outline Weight", "GW", ids("format.weight.", weightIDs()...))),
 	))
 	tabs = append(tabs, tab(&ribbon.Tab{ID: "insert", Label: "Insert", KeyTip: "N"},
 		group("slides", "Slides", B(large(btn("home.newslide", "I")))),

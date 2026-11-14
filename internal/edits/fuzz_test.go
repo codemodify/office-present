@@ -34,7 +34,7 @@ func FuzzReplay(f *testing.F) {
 			}
 			var in deckapi.EditInput
 			reselect := false
-			switch script[i] % 27 {
+			switch script[i] % 30 {
 			case 0:
 				m.Go(arg % m.Count())
 				reselect = true
@@ -96,6 +96,17 @@ func FuzzReplay(f *testing.F) {
 				in = deckapi.EditInput{Command: TableCommands[arg%len(TableCommands)]}
 			case 25:
 				in = deckapi.EditInput{Command: deckapi.CommandPicture, Data: pngBytes(arg%40+1, arg%30+1), Name: "p.png", Text: "A picture"}
+			case 27:
+				fills := []string{"none", "#c00000", "var(--accent2)"}
+				in = deckapi.EditInput{Command: []string{deckapi.CommandFill, deckapi.CommandOutline}[arg%2], Text: fills[arg%3]}
+			case 28:
+				in = deckapi.EditInput{Command: deckapi.CommandOutlineWidth, Text: []string{"0.5pt", "3pt"}[arg%2]}
+			case 29:
+				if arg%2 == 0 {
+					in = deckapi.EditInput{Command: deckapi.CommandFont, Text: []string{"serif", "Liberation Sans"}[arg%4/2]}
+				} else {
+					in = deckapi.EditInput{Command: deckapi.CommandFontSize, Text: []string{"12", "40.5"}[arg%4/2]}
+				}
 			case 26:
 				if c, _ := CopyShapes(m); c != nil {
 					in = deckapi.EditInput{Command: deckapi.CommandPasteShapes, Data: c.Encode()}

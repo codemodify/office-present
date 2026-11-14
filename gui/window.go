@@ -312,6 +312,8 @@ func (thisRef *deckWindow) call(call func(ctx context.Context) error, done func(
 func (thisRef *deckWindow) hooks() appui.Hooks {
 	always := func() bool { return true }
 	return appui.Hooks{
+		Fonts:    func() []string { return thisRef.app.state.Fonts },
+		Generics: func() map[string]string { return thisRef.app.state.Generics },
 		Run: map[string]func(){
 			"file.new":                func() { thisRef.app.newDeck("") },
 			"file.open":               thisRef.open,

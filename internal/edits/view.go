@@ -11,6 +11,7 @@ import (
 	"github.com/codemodify/office-shared/djot"
 	"github.com/codemodify/office-shared/doc"
 	render "github.com/codemodify/office-shared/render/slide"
+	"github.com/codemodify/office-shared/ui/slideedit"
 )
 
 // The characters a View's runs hold for what is not a character: one
@@ -49,14 +50,19 @@ func View(d *deckbundle.Document, slide int) (deckapi.View, error) {
 		if sh.Body != nil {
 			name := ContainerName(s, sh)
 			out.Text = deckapi.Text{C: name, Blocks: Reflow(name, sh.Body)}
+			fonts(out.Text.Blocks, sh.Body, st, p.Base)
 		}
 		out.Table = TableOf(sh)
+		if sh.Kind == deck.Box {
+			out.Fill, out.Outline = boxLook(sh)
+		}
 		v.Shapes = append(v.Shapes, out)
 	}
 	notes := "slide:" + s.ID() + "/notes"
 	v.Notes = deckapi.Text{C: notes}
 	if s.Notes != nil {
 		v.Notes.Blocks = Reflow(notes, s.Notes)
+		fonts(v.Notes.Blocks, s.Notes, st, slideedit.NotesBase)
 	}
 	return v, nil
 }
@@ -255,6 +261,15 @@ func runs(c *doc.Container, from, to int) []deckapi.Run {
 				if strings.Contains(declValue(style, "text-decoration"), "underline") || strings.Contains(declValue(style, "text-decoration-line"), "underline") {
 					run.Underline = true
 				}
+				if v := declValue(style, "font-family"); v != "" {
+					run.Font = firstFamily(v)
+				}
+				if v := declValue(style, "font-size"); v != "" {
+					run.Size = points(v)
+				}
+				if v := declValue(style, "color"); v != "" {
+					run.Color = v
+				}
 			}
 		}
 		it := c.Items[p]
@@ -282,6 +297,52 @@ func runs(c *doc.Container, from, to int) []deckapi.Run {
 	}
 	flush()
 	return out
+}
+
+// fonts gives each block the font, size and colour its text is drawn in
+// where no run sets its own (its style over its shape's base).
+func fonts(blocks []deckapi.Block, c *doc.Container, st *deck.Styles, base map[string]string) {
+	for i := range blocks {
+		b, _ := c.BlockAt(blocks[i].At)
+		blocks[i].Font = firstFamily(slideedit.ResolveText(st, base, b, "font-family"))
+		blocks[i].Size = points(slideedit.ResolveText(st, base, b, "font-size"))
+		blocks[i].Color = slideedit.ResolveText(st, base, b, "color")
+	}
+}
+
+// firstFamily is a font-family list's first name, unquoted.
+func firstFamily(v string) string {
+	first, _, _ := strings.Cut(v, ",")
+	return strings.Trim(strings.TrimSpace(first), `"'`)
+}
+
+// points is a font size in points ("24"), halves kept.
+func points(v string) string {
+	v = strings.TrimSpace(v)
+	if strings.HasSuffix(v, "pt") {
+		return strings.TrimSuffix(v, "pt")
+	}
+	if pts, ok := deck.Length(v, 0); ok {
+		return strconv.FormatFloat(float64(int(pts*2+0.5))/2, 'f', -1, 64)
+	}
+	return v
+}
+
+// boxLook is a box's own fill and outline (slideedit's ShapeFill and
+// ShapeOutline).
+func boxLook(sh *deck.Shape) (fill, outline string) {
+	style := sh.Attr.Value("style")
+	for _, p := range []string{"fill", "background-color", "background"} {
+		if fill = declValue(style, p); fill != "" {
+			break
+		}
+	}
+	for _, p := range []string{"stroke", "border"} {
+		if outline = declValue(style, p); outline != "" {
+			break
+		}
+	}
+	return fill, outline
 }
 
 // describe names an object shown in a character's place.

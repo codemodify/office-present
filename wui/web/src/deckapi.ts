@@ -12,6 +12,9 @@ export interface Block {
 	depth?: number;
 	number?: number;
 	runs?: Run[] | null;
+	font?: string;
+	size?: string;
+	color?: string;
 }
 
 export interface Box {
@@ -184,6 +187,9 @@ export interface Run {
 	code?: boolean;
 	link?: string;
 	object?: string;
+	font?: string;
+	size?: string;
+	color?: string;
 }
 
 export interface SaveAsInput {
@@ -246,6 +252,8 @@ export interface Shape {
 	animation?: string;
 	text: Text;
 	table?: Array<string[] | null> | null;
+	fill?: string;
+	outline?: string;
 }
 
 export interface ShapesClip {
@@ -299,6 +307,8 @@ export interface State {
 	settings: Settings;
 	formats: Format[] | null;
 	clients: number;
+	fonts?: string[] | null;
+	generics?: Record<string, string> | null;
 }
 
 export interface Template {
@@ -490,6 +500,11 @@ export const CommandNextCell = "nextcell";
 export const CommandTableCells = "tablecells";
 export const CommandPasteSlides = "pasteslides";
 export const CommandPasteShapes = "pasteshapes";
+export const CommandFont = "font";
+export const CommandFontSize = "fontsize";
+export const CommandFill = "fill";
+export const CommandOutline = "outline";
+export const CommandOutlineWidth = "outlinewidth";
 export const Stale = "stale";
 export const Unsaved = "unsaved";
 export const ShowStart = "start";

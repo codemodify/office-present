@@ -31,6 +31,7 @@ import (
 	"github.com/codemodify/office-present/internal/formats"
 	"github.com/codemodify/office-present/internal/templates"
 	"github.com/codemodify/office-shared/deckbundle"
+	"github.com/codemodify/office-shared/fonts"
 	"github.com/codemodify/office-shared/present"
 	"github.com/codemodify/office-shared/ui/slideedit"
 )
@@ -170,7 +171,7 @@ func (thisRef *Service) publishLocked() { thisRef.options.Publish(thisRef.stateL
 
 func (thisRef *Service) stateLocked() deckapi.State {
 	state := deckapi.State{Settings: thisRef.settings, Formats: formats.List, Clients: thisRef.clients,
-		Sessions: []deckapi.Session{}}
+		Sessions: []deckapi.Session{}, Fonts: fonts.Shared().Families(), Generics: fonts.Shared().Generics()}
 	for _, id := range thisRef.order {
 		s := thisRef.sessions[id]
 		state.Sessions = append(state.Sessions, s.info())

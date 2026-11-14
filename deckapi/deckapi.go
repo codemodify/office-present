@@ -128,6 +128,14 @@ type State struct {
 	Formats []Format `json:"formats"`
 	// Clients counts the renderers connected.
 	Clients int `json:"clients"`
+	// Fonts are the font families slides are laid out with (installed
+	// ones), for the font box.
+	Fonts []string `json:"fonts,omitempty"`
+	// Generics are the families the generic ones are drawn in on the
+	// daemon's machine ("sans-serif" to its default sans, "serif",
+	// "monospace"): a deck keeps the generic name, the font box shows the
+	// face beside it (R180b).
+	Generics map[string]string `json:"generics,omitempty"`
 }
 
 // Session is an open deck.
@@ -279,7 +287,8 @@ type Place struct {
 // The editing commands of Edit, beside the ribbon's command IDs (the
 // slide editor's: "home.newslide", "home.duplicate", "home.deleteslide",
 // "slideshow.hide", "insert.textbox", "arrange.front", ...; the text's:
-// "home.bold", "home.bullets", "home.align.center", ...).
+// "home.bold", "home.bullets", "home.align.center", "home.color.red",
+// "home.color.auto", ...).
 const (
 	CommandType          = "type"      // Text typed at the selection (a selected shape: into its text)
 	CommandPaste         = "paste"     // Text pasted: its lines as paragraphs
@@ -310,6 +319,11 @@ const (
 	CommandTableCells    = "tablecells"    // the selected box's table's cells set to Text, JSON rows of cells' text (a cell's marks kept where its text is unchanged)
 	CommandPasteSlides   = "pasteslides"   // Data: slides copied (CopyShapes' Native with Slides) added after the shown slide, the first shown
 	CommandPasteShapes   = "pasteshapes"   // Data: shapes copied (CopyShapes' Native) added on the shown slide, selected
+	CommandFont          = "font"          // the text's font family: Text (at the caret, or all of the selected shape's text)
+	CommandFontSize      = "fontsize"      // the text's size: Text, points (1 to 1638)
+	CommandFill          = "fill"          // the selected boxes' fill: Text, a colour ("#c00000", "var(--accent2)") or "none"
+	CommandOutline       = "outline"       // the selected boxes' outline colour: Text, a colour or "none" (its width kept)
+	CommandOutlineWidth  = "outlinewidth"  // the selected boxes' outline width: Text, a length ("2.25pt")
 )
 
 // EditInput is one editing command.
@@ -557,6 +571,11 @@ type Shape struct {
 	// Table is its first table's cells as text, row by row (none: no
 	// table), which CommandTableCells sets.
 	Table [][]string `json:"table,omitempty"`
+	// Fill and Outline are a box's own fill and outline as its style
+	// says them ("#c00000", "var(--accent2)", "none"; "1pt solid #000";
+	// "" when it sets none: its default).
+	Fill    string `json:"fill,omitempty"`
+	Outline string `json:"outline,omitempty"`
 }
 
 // Text is a text container's blocks.
@@ -582,6 +601,11 @@ type Block struct {
 	Depth  int    `json:"depth,omitempty"`
 	Number int    `json:"number,omitempty"`
 	Runs   []Run  `json:"runs,omitempty"`
+	// Font, Size and Color are what its text is drawn in where no run
+	// sets its own: the family's first name, points ("24"), the colour.
+	Font  string `json:"font,omitempty"`
+	Size  string `json:"size,omitempty"`
+	Color string `json:"color,omitempty"`
 }
 
 // Run is text of one formatting. Each character of Text is one position;
@@ -598,6 +622,11 @@ type Run struct {
 	Link      string `json:"link,omitempty"`
 	// Object names an object shown in its place ("picture: chart.png").
 	Object string `json:"object,omitempty"`
+	// Font, Size and Color are set on the run itself ("" when not: its
+	// block's).
+	Font  string `json:"font,omitempty"`
+	Size  string `json:"size,omitempty"`
+	Color string `json:"color,omitempty"`
 }
 
 // PictureInput asks for a slide drawn.
