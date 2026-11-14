@@ -443,3 +443,5 @@ package by package, all pass: no font-only failure left here.
   sourcemap_test.go checks that no .map is embedded and no script names
   one. The bundle is otherwise byte for byte the same. The stripped
   linux/amd64 WUI is 336 KB smaller.
+- Readme checked for release (2026-11-13): `go build ./daemon ./gui ./tui ./wui` writes no
+  program; one build line a program, into bin/.

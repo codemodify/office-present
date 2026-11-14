@@ -65,7 +65,10 @@ goframework.io's `tools/app-workspace.py` plus `go work use
 ../office-shared`), offline:
 
 ```
-GOPROXY=off go build ./daemon ./gui ./tui ./wui
+GOPROXY=off go build -o bin/office-presentd ./daemon
+GOPROXY=off go build -o bin/office-present-gui ./gui
+GOPROXY=off go build -o bin/office-present-tui ./tui
+GOPROXY=off go build -o bin/office-present-wui ./wui
 ```
 
 See handover.md for the checks, the layout of the code and where it
