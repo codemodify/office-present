@@ -498,3 +498,55 @@ The owner's two items of 2026-11-13 (rival-comparison.md's two musts).
   Ctrl+Shift+. and Ctrl+Shift+, for the owner's review); setting a font
   on an empty placeholder (applies to nothing now: nothing to span);
   the font box on placeholders' layouts (Design's fonts).
+
+## 2026-11-14: native charts back on slides (the owner's 2026-11-13 approval, release 0.0.1)
+A chart keeps its data inline in deck.dj (office-format-spec.md 9.8, new):
+no workbook, no part, no picture.
+```
+{#c1 x=2cm y=4cm w=16cm h=9cm type=column title="Sales by quarter" legend=bottom}
+::: chart
+| | North | [Margin]{type=line axis=secondary} |
+|---|---|---|
+| Q1 | 120 | 0.2 |
+| Q2 | 135 | |
+:::
+```
+Options as attributes (type, title, stacked, legend, x-title, y-title,
+style), the table categories by series (a combo's series type and axis on
+a span in the header; an empty cell no value; plain decimals). Limits
+255 series, 4096 categories (Edit Data takes 50 and 500).
+- office-shared (40734ad, 0aeb402, 9c04d06): `chartdata` (the table, links
+  attr and djot only), deck.Kind `Chart` with `Shape.Chart`, `chart` a
+  reserved div class; chart.FromInline / ToInline; deckops add-box takes a
+  chart div, set-box its options, `set-chart` (new) its table, exact
+  inverses; render/slide Options.Chart with the opt-in render/slide/charts
+  `Draw` (render/slide links no chart code; without it a chart shows its
+  title and table as text); .pptx export a graphic frame and a chart part
+  with c:strCache/c:numCache, Sheet1 references, no workbook; .pptx import
+  of a chart with caches as a native chart (styling reported), without
+  caches a picture as before; .odp export a picture (SVG from the data),
+  reported. LibreOffice 26.8 headless reads the exported .pptx as charts.
+- here (041370f, 98fea39): CommandChart / CommandChartData / ChartData /
+  Shape.Chart back in deckapi (stub regenerated); edits/charts.go (insert,
+  ChartOf, Edit Data as one set-chart + set-box step); formats.SlideOptions
+  draws charts everywhere; copied shapes keep a chart's data; the GUI's
+  Edit Data dialog (gui/chartdata.go), the TUI's (tui/chartdata.go: radio
+  buttons for the type, a grid of inputs), the page's grid dialog. Ribbon:
+  Insert > Illustrations > Chart (key tip CH) and Edit Data (ED); no new
+  key. formats.LegacyCharts reworded (old embeds still open as pictures).
+- .xdoc: the same block is meant for documents, not built (the documents
+  agent is in docedit); a document reader today sees a div with its table.
+- Tests: edits TestCharts, gui/tui TestChart, FuzzReplay chart cases
+  (90 s); office-shared chartdata, deck TestChartRoundTrip, chart
+  TestInline, deckops TestChartOperations, charts TestDraw/FuzzDraw, pptx
+  TestChartRoundTrip (+FuzzImport seed), odp TestNativeChart. -race, vet
+  on four systems, e2e: green. No golden changed.
+- Sizes (stripped linux/amd64, footprint-apps --update office-present, the
+  baseline in goframework's tools/footprint/apps-baseline.json, left
+  uncommitted there): daemon 17.26 -> 17.45 MB, GUI 22.70 -> 23.12, TUI
+  14.75 -> 15.15 (chart, sheet and numfmt now linked for drawing charts),
+  WUI 9.47 -> 9.48.
+- Next: the page's chart dialog in a browser round (desk VM); the TUI's
+  frame of a chart is empty (slideedit/tui could print its type and title);
+  slideedit's ShapeName says "box" for a chart; legend/stacked and series
+  types not editable in the dialogs yet; .xdoc charts.
