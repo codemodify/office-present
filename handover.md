@@ -445,3 +445,56 @@ package by package, all pass: no font-only failure left here.
   linux/amd64 WUI is 336 KB smaller.
 - Readme checked for release (2026-11-13): `go build ./daemon ./gui ./tui ./wui` writes no
   program; one build line a program, into bin/.
+
+## 2026-11-14: Format Shape and the slide text's font, size and colour (release 0.0.1)
+The owner's two items of 2026-11-13 (rival-comparison.md's two musts).
+- **office-shared** 1bef7f5, 3cd7637 (ui/slideedit/format.go): SetShapeFill,
+  SetShapeOutline, SetShapeOutlineWidth (OutlineWidths), ShapeFill,
+  ShapeOutline, OutlineParts, CanFormatShapes, for selected boxes (not
+  slots or groups), one undo step through set-box's `style`; the
+  format's own keys (`fill`, `stroke`; `background-color`, `background`,
+  `border` taken out when set); a text box's No fill / No outline write
+  nothing; a preset shape in the theme's look gets `fill:
+  var(--accent1); color: var(--light1)` written first so one part
+  changed keeps the rest. SetFontFamily, SetFontSize, SetFontColor
+  (docedit's, at the caret or on all of the one selected shape's text);
+  FontFamily, FontSize, TextColor (what the text is drawn in:
+  ResolveText, its block's style over render/slide's new Placed.Base,
+  NotesBase for the notes), FontColor (set on the text). No format
+  change: the model, .xdeck, .pptx (a:solidFill/a:noFill, a:ln w and
+  colour, a:rPr sz, solidFill, latin) and .odp (draw:fill, draw:stroke,
+  svg:stroke-*, fo:font-size, fo:color, style:font-name; theme colours
+  as hex) carried fill, stroke and span styles already.
+- **This app** af4e9c3 (deckapi, edits, service, appui, GUI, TUI) and
+  9f08d2d (WUI): Home > Font: the font box (State.Fonts and
+  State.Generics, as office-documents'), the size box (docedit's sizes
+  plus 54, 60, 66, 80, 96), Font colour (docedit's `home.color.auto`
+  and `home.color.<id>` as text commands; the button itself, whose
+  colour each editor keeps, is left out). Home > Drawing: Shape Fill,
+  Shape Outline (No fill / No outline, Text and Background and Accent 1
+  to 6 from the theme, docedit's ten standard colours), Outline Weight
+  (Advanced). deckapi: CommandFont, CommandFontSize, CommandFill,
+  CommandOutline, CommandOutlineWidth; View's Shape.Fill and Outline,
+  Block's and Run's Font, Size, Color (the page's boxes). Key tips
+  OF, OS, OC, GF, GO, GW (chosen not to move Home's existing ones: F
+  and SH are taken). **No key added.**
+- Tests: slideedit TestShapeFillAndOutline, TestShapeThemeLook,
+  TestFontFamilySizeAndColour, TestFormatsSavedAndReopened (.xdeck);
+  pptx and odp TestShapeFormatRoundTrip; edits TestFormatShapeAndFonts;
+  gui and tui TestFormatShapeAndFonts; appui
+  TestThePageOffersTheSameFormats (the page's lists are the Go UIs');
+  FuzzReplay gained the new commands (60 s, nothing found).
+- Checks: vet on linux, windows, darwin, freebsd (both repos); go test
+  -race package by package here, all pass, each commit's tree checked
+  alone (the charts agent's work in progress left out); office-shared
+  -race ./...: only the seven known R179a failures. No golden changes.
+  Not seen in a browser or the VMs (no UI launched).
+- Found, not fixed: typing into a shape just inserted (Insert >
+  Shapes) is refused: its box holds `" "`, an empty container, and
+  docedit's caret goes to position 1 ("bad position: 1 not in 0..0").
+  A text box (Insert > Text box) types fine.
+- Next: a Format Shape pane (office-ux 5.3) with a colour picker for
+  any colour; Grow/Shrink font (docedit's DocumentCommands, keys
+  Ctrl+Shift+. and Ctrl+Shift+, for the owner's review); setting a font
+  on an empty placeholder (applies to nothing now: nothing to span);
+  the font box on placeholders' layouts (Design's fonts).
