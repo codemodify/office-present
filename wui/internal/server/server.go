@@ -15,13 +15,18 @@
 // each browser's address (httpserver.Forward: the Forwarded header, what
 // the browser sent replaced), which it takes from this machine alone (R47).
 //
-// Every request needs a session (httpserver.Launch, goframework R112): the
-// person opens a link carrying a launch token (Link), good once, for ten
-// minutes, which the browser exchanges for a session cookie (HttpOnly,
-// SameSite=Strict, named after the port); POST /logout ends it, and the
-// page's WebSocket with it. The page's WebSocket goes on to the daemon
-// with the token the daemon admits WebSocket clients by (Config.Token),
-// never the session cookie.
+// Sign-in (httpserver.Launch, goframework R112) is off by default (the
+// owner, 2026-11-14; goframework R216): every request goes on, and any
+// user account on the machine reaches the page; Hosts and Origins stay on,
+// keeping out other sites' pages either way. With Config.SignIn every
+// request needs a session: the person opens a link carrying a launch
+// token (Link), good once, for ten minutes, which the browser exchanges
+// for a session cookie (HttpOnly, SameSite=Strict, named after the port);
+// POST /logout ends it, and the page's WebSocket with it. GET /sign-in
+// tells which ({"on": bool}), as in every suite web UI (this page has
+// no Sign out). The page's WebSocket goes on to the daemon with the token
+// the daemon admits WebSocket clients by (Config.Token), never the
+// session cookie.
 package server
 
 import (
@@ -69,6 +74,9 @@ type Config struct {
 	// Unreachable, when given, is told each time a page's connection
 	// cannot reach the daemon (the web UI starts it again, R115).
 	Unreachable func()
+	// SignIn turns the launch link's sign-in on: off by default, every
+	// request goes on without a session (Hosts and Origins still checked).
+	SignIn bool
 }
 
 // Server is the web UI's handler.
@@ -83,7 +91,8 @@ func (thisRef *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 // Link returns the page's address base ("http://127.0.0.1:50211/") with a
-// new launch token, good once, for ten minutes.
+// new launch token, good once, for ten minutes; base itself with sign-in
+// off.
 func (thisRef *Server) Link(base string) (string, error) { return thisRef.launch.Link(base) }
 
 // New returns the server. A name in Hosts that is not a Host value
@@ -116,7 +125,7 @@ func New(config Config) (server *Server, err error) {
 	// the cookie named after the port: cookies are not kept to a port, so
 	// two office-present-wui (two users') on one machine keep apart
 	_, port, _ := net.SplitHostPort(config.Listen)
-	launch, err := httpserver.NewLaunch(httpserver.LaunchSettings{Cookie: "office-present-wui-" + port, Key: config.Key})
+	launch, err := httpserver.NewLaunch(httpserver.LaunchSettings{Off: !config.SignIn, Cookie: "office-present-wui-" + port, Key: config.Key})
 	if err != nil {
 		return nil, err
 	}
@@ -145,6 +154,11 @@ func New(config Config) (server *Server, err error) {
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "no-store")
 		json.NewEncoder(w).Encode(status)
+	})
+	mux.HandleFunc("GET /sign-in", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Cache-Control", "no-store")
+		fmt.Fprintf(w, "{\"on\":%t}\n", !launch.Off())
 	})
 	mux.Handle("POST /logout", origins(launch.Logout()))
 	return &Server{handler: mux, launch: launch}, nil

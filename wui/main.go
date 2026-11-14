@@ -8,18 +8,23 @@
 // "office-present" configures it (Config), the environment's
 // OFFICE_PRESENT_WUI_* override that.
 //
-// The page is for the person given its link: a launch link, good once, for
-// ten minutes, which the browser exchanges for a session
-// (goframework.io/networking-http-server's Launch). office-present-wui
-// prints one at start when its output is a terminal; while it runs,
+// Sign-in is off by default (the owner, 2026-11-14): the page is at
+// http://127.0.0.1:50211/ for every user account on the machine, while
+// the Hosts and Origins checks keep other sites' pages out.
 //
-//	office-present-wui link   prints a new one
-//	office-present-wui open   opens a new one in the default browser
+//	office-present-wui link   prints the page's address
+//	office-present-wui open   opens it in the default browser
 //
-// (the links are signed with the key in office-present-wui.key, in the
-// user's runtime folder, which only the user may read). It reaches
-// office-presentd over its WebSocket with the token in
-// office-presentd.token beside it.
+// With "signIn": true in office-present-wui.json
+// (OFFICE_PRESENT_WUI_SIGNIN=true), or --sign-in on the command line,
+// the page is for the person given its link: a launch link, good once,
+// for ten minutes, which the browser exchanges for a session
+// (goframework.io/networking-http-server's Launch). office-present-wui prints one at start when its output is a
+// terminal, and link and open give a new one (give them --sign-in too when
+// the server was given it; the links are signed with the key in
+// office-present-wui.key, in the user's runtime folder, which only the
+// user may read). It reaches office-presentd over its WebSocket with
+// the token in office-presentd.token beside it.
 package main
 
 import (
@@ -72,11 +77,33 @@ type Config struct {
 	// folder (one on another machine, a token of its tokens); by default
 	// that file's.
 	Token string `json:"token,omitempty"`
+	// SignIn turns on the launch link's sign-in (--sign-in does too): off
+	// by default, any user account on this machine reaches the page; on,
+	// only the person given a link. Turn it on where
+	// the machine's other accounts are not trusted.
+	SignIn bool `json:"signIn,omitempty"`
+}
+
+// SignInFlag is the command line's switch turning sign-in on.
+const SignInFlag = "--sign-in"
+
+// signInFlag returns args without SignInFlag, and whether it was there.
+func signInFlag(args []string) ([]string, bool) {
+	rest, found := make([]string, 0, len(args)), false
+	for _, arg := range args {
+		if arg == SignInFlag {
+			found = true
+			continue
+		}
+		rest = append(rest, arg)
+	}
+	return rest, found
 }
 
 func main() {
 	// --version answers before the configuration is read (goframework R105).
 	app.AnswerVersion("office-present-wui", Version)
+	args, signIn := signInFlag(os.Args[1:])
 	places, err := disk.UserPlaces("office-present")
 	if err != nil {
 		fail(err)
@@ -88,14 +115,15 @@ func main() {
 	); err != nil {
 		fail(err)
 	}
+	settings.SignIn = settings.SignIn || signIn
 	token := func() (string, error) {
 		return transport.TokenFile(filepath.Join(places.Runtime, deckapi.TokenFile))
 	}
 	if settings.Token != "" {
 		token = func() (string, error) { return settings.Token, nil }
 	}
-	if len(os.Args) == 2 && (os.Args[1] == "link" || os.Args[1] == "open") {
-		if err := giveLink(os.Args[1], places, settings); err != nil {
+	if len(args) == 1 && (args[0] == "link" || args[0] == "open") {
+		if err := giveLink(args[0], places, settings); err != nil {
 			fail(err)
 		}
 		return
@@ -117,7 +145,7 @@ func main() {
 				return err
 			}
 			serverConfig := server.Config{Daemon: settings.Daemon, Page: frontend.Files, Log: a.Log.Warningf,
-				Listen: settings.Listen, Hosts: settings.Hosts, Key: key, Token: token}
+				Listen: settings.Listen, Hosts: settings.Hosts, Key: key, Token: token, SignIn: settings.SignIn}
 			// office-presentd started when it does not answer at the
 			// default address, where it listens when started with no
 			// arguments (goframework R115): now, and again when a page
@@ -145,7 +173,11 @@ func main() {
 				if err != nil {
 					return err
 				}
-				fmt.Printf("office-present-wui: open %s (good once, for ten minutes; office-present-wui link gives another)\n", link)
+				if settings.SignIn {
+					fmt.Printf("office-present-wui: open %s (good once, for ten minutes; office-present-wui link gives another)\n", link)
+				} else {
+					fmt.Printf("office-present-wui: open %s\n", link)
+				}
 			} else {
 				a.Log.Infof("for the page's link, run office-present-wui link (or office-present-wui open)")
 			}
@@ -174,8 +206,17 @@ func launchKey(places disk.Places) ([]byte, error) {
 // giveLink prints a new launch link ("link"), or opens it in the default
 // browser ("open") through a page in the runtime folder that sends the
 // browser on, so that the link is never on a command line other users of
-// the machine may read (xdg-open's, the browser's).
+// the machine may read (xdg-open's, the browser's). With sign-in off, the
+// page's plain address, printed or opened as it is: it holds no secret.
 func giveLink(how string, places disk.Places, settings Config) error {
+	if !settings.SignIn {
+		address := pageAddress(settings.Listen)
+		if how == "link" {
+			fmt.Println(address)
+			return nil
+		}
+		return openAddress(address)
+	}
 	key, err := launchKey(places)
 	if err != nil {
 		return err
@@ -194,6 +235,10 @@ func giveLink(how string, places disk.Places, settings Config) error {
 	}
 	return open.File(page)
 }
+
+// openAddress opens the page's plain address in the default browser; a
+// variable, for tests.
+var openAddress = func(address string) error { return open.URI(address, "http") }
 
 // writeOpenPage writes office-present-wui-open.html in folder, only the
 // user may read it, a page refreshing to link at once, and returns its

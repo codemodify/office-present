@@ -24,6 +24,7 @@ func TestTheDaemonAway(t *testing.T) {
 	address := page.Listener.Addr().String()
 	var unreachable atomic.Int32
 	web, err := New(Config{
+		SignIn:       true,
 		Daemon:       "ws://" + daemon + "/clients",
 		Page:         fstest.MapFS{"index.html": {Data: []byte("<!doctype html>")}},
 		Log:          func(string, ...any) {},

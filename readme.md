@@ -16,12 +16,29 @@ It is one program per role, as every suite app:
 | `office-presentd` | the daemon: it owns the open decks, their undo history, recovery copies, files and slide shows; it converts files on the command line |
 | `office-present-gui` | the window (goframework's desktop-ui): ribbon, File backstage, thumbnails, slide canvas, notes; the show full screen with a presenter view |
 | `office-present-tui` | the terminal (terminal-ui): the same ribbon and commands, the slides as an outline and frames; it presents too, pictures where the terminal draws them (kitty, sixel), text otherwise |
-| `office-present-wui` | the web page, served on the loopback interface behind a launch link; the show full screen and a presenter page that works as a phone remote |
+| `office-present-wui` | the web page, served on the loopback interface (sign-in off by default, a launch link when on: below); the show full screen and a presenter page that works as a phone remote |
 
 Every UI shows the same decks: an edit made in one shows in the others,
 undo works across them, and a slide show started in one is followed by
 all (a second window, a second terminal with `office-present-tui
 --presenter`, a browser).
+
+## The web UI's sign-in
+
+**Sign-in is off by default**: `office-present-wui open` opens
+`http://127.0.0.1:50211/` (`office-present-wui link` prints it), and every user
+account on this machine can reach the page, and through it the open
+files. The web UI still answers only to its own names and passes on only
+its own page's connection, so other sites' pages are kept out either way.
+Turn sign-in on where the machine's other accounts are not trusted (a
+shared machine): `"signIn": true` in
+`~/.config/office-present/office-present-wui.json` (or `OFFICE_PRESENT_WUI_SIGNIN=true`, or
+`office-present-wui --sign-in`). The page is then for the person given a launch
+link: printed when the web UI starts on a terminal, a new one from
+`office-present-wui link` or opened by `office-present-wui open` (give them `--sign-in` too
+when the setting is not in the file). A link is good once, for ten
+minutes; the browser exchanges it for a session cookie
+(`office-present-wui-<port>`, HttpOnly, SameSite=Strict).
 
 ## Using it
 

@@ -16,6 +16,7 @@ import (
 // one whose name was pointed at this machine, cannot drive the daemon.
 func TestOnlyItsOwnPage(t *testing.T) {
 	handler, err := New(Config{
+		SignIn: true,
 		Daemon: "ws://127.0.0.1:1/clients", // nothing there: a request let through is a 502
 		Page:   fstest.MapFS{"index.html": {Data: []byte("<!doctype html>")}},
 		Log:    func(string, ...any) {},
@@ -63,6 +64,7 @@ func TestOnlyItsOwnPage(t *testing.T) {
 // server does not have is told so (R38).
 func TestThePage(t *testing.T) {
 	handler, err := New(Config{
+		SignIn: true,
 		Daemon: "ws://127.0.0.1:1/clients",
 		Page:   fstest.MapFS{"index.html": {Data: []byte("<!doctype html>")}, "app.js": {Data: []byte("export {}")}},
 		Log:    func(string, ...any) {},
@@ -109,7 +111,7 @@ func TestThePage(t *testing.T) {
 // A name that is not a Host value, or a server with no names, is an error,
 // not a panic or a server refusing everything; the built page serves.
 func TestNamesThatAreNot(t *testing.T) {
-	if _, err := New(Config{Daemon: "ws://127.0.0.1:1/clients", Page: frontend.Files, Log: func(string, ...any) {}, Listen: "127.0.0.1:50211"}); err != nil {
+	if _, err := New(Config{SignIn: true, Daemon: "ws://127.0.0.1:1/clients", Page: frontend.Files, Log: func(string, ...any) {}, Listen: "127.0.0.1:50211"}); err != nil {
 		t.Errorf("the built page: %v", err)
 	}
 	page := fstest.MapFS{"index.html": {Data: []byte("<!doctype html>")}}

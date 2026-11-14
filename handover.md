@@ -12,7 +12,7 @@ suite app:
 | office-presentd | `daemon` | owns the open decks (sessions), their undo history, recovery copies, files watched and slide shows; conversions, PDF (slides, handouts, notes pages), PNG and SVG, themes; `office-presentd convert` |
 | office-present-gui | `gui` | desktop-ui: a window a deck, office-shared's ribbon shell over its slide canvas; the show in a window of its own, full screen, with the presenter view as a switch |
 | office-present-tui | `tui` | terminal-ui: the same ribbon in cells over slideedit's outline and frames; presenting through present/term; `--presenter` for a second terminal |
-| office-present-wui | `wui` | the page (TypeScript) on the loopback interface, behind a launch link; the show full screen, the presenter's page as a remote |
+| office-present-wui | `wui` | the page (TypeScript) on the loopback interface (sign-in off by default; a launch link with it on); the show full screen, the presenter's page as a remote |
 
 Built on office-shared (formats, model, operations, layout, PDF, the UI
 packages ui/commands, ui/ribbon, ui/slideedit, ui/look; present and
@@ -570,3 +570,10 @@ a span in the header; an empty cell no value; plain decimals). Limits
 - Not fixed, seen in passing: Enter on a selected shape that is not being
   edited is refused (errNoText) where typing starts editing; worth the
   same behaviour as typing (intoText) if the owner wants it.
+
+## Sign-in off by default, 2026-11-14 (the owner; goframework R216)
+- **The web UI's launch-link sign-in is off by default.** `office-present-wui open` opens `http://127.0.0.1:50211/`, `link` prints it, the start line on a terminal prints it; no key file is made. Any user account on the machine reaches the page (and so the daemon's Open/Save As on the user's files); Hosts (421) and Origins (403) stay on, on or off. With a non-loopback `listen` and `hosts`, sign-in off means anyone who can reach that address gets in: turn it on there.
+- **Turning it on:** `"signIn": true` in `~/.config/office-present/office-present-wui.json`, `OFFICE_PRESENT_WUI_SIGNIN=true`, or `--sign-in` on the command line (anywhere; `link`/`open` take it too, needed when the setting is not in the file). On, behaviour is exactly as before (R112).
+- **How** (as office-calculator e58020a): wui/main.go (`Config.SignIn`, `signInFlag`, `giveLink` plain address with off, `openAddress` through system-open's URI); wui/internal/server/server.go (`Config.SignIn` → `LaunchSettings.Off: !SignIn`, networking-http-server 0ab4307; `GET /sign-in` answers `{"on": bool}`, no-store, behind Require, so 401 when on without a session). The page is unchanged: it has no Sign out and no session-ended handling (a 401 was never read as an ended session), so there is nothing to hide or hold back; GET /sign-in is served as in every suite web UI, unused by this page.
+- **Tests:** wui/internal/server TestSignInOff (every path 200 without a cookie, /sign-in off, the link plain, the WebSocket reaches the daemon with its token and no cookie, logout harmless, another name 421, another site's WebSocket 403 and the daemon unreached), TestSignInOnTellsThePage (/sign-in 401 without a session, on with one); every older server test now sets `SignIn: true` (exactly the old behaviour); wui TestSignInFlag, TestTheLinkCommandsBothWays (off: plain address printed and opened, nothing made in the runtime folder; on: a launch link and the key). Checks: `go test -race ./...`; vet linux, windows, darwin, freebsd.
+- **Not run:** a browser.
