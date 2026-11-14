@@ -436,3 +436,10 @@ package by package, all pass: no font-only failure left here.
 ## 2026-11-13 (late evening): Office exports name Office's fonts (the owner)
 - office-shared 2fadc4c: on export to .docx, .xlsx and .pptx a generic family is written as Office's name (sans-serif Arial, serif Times New Roman, monospace Courier New); the document keeps the generic; an imported Arial stays Arial. Done once in office-shared's writers; nothing changed in this app.
 - Checks on that commit: `go test -race ./...` and vet on linux, windows, darwin, freebsd pass here.
+
+## Release cleanups, 2026-11-13 (the owner's D6, D7, D8)
+- D8: the WUI embeds no source map. web/build.sh bundles without
+  `--sourcemap`, app.js.map is gone from the embed and the tree, and
+  sourcemap_test.go checks that no .map is embedded and no script names
+  one. The bundle is otherwise byte for byte the same. The stripped
+  linux/amd64 WUI is 336 KB smaller.
