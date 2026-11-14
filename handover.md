@@ -489,10 +489,10 @@ The owner's two items of 2026-11-13 (rival-comparison.md's two musts).
   alone (the charts agent's work in progress left out); office-shared
   -race ./...: only the seven known R179a failures. No golden changes.
   Not seen in a browser or the VMs (no UI launched).
-- Found, not fixed: typing into a shape just inserted (Insert >
-  Shapes) is refused: its box holds `" "`, an empty container, and
-  docedit's caret goes to position 1 ("bad position: 1 not in 0..0").
-  A text box (Insert > Text box) types fine.
+- Found here, fixed 2026-11-14 (office-shared 03ec3f9, tests ed576aa):
+  typing into a shape just inserted (Insert > Shapes) was refused: its
+  box holds `" "`, an empty container, and docedit's caret clamps to 1
+  ("bad position: 1 not in 0..0"). See the section at the end.
 - Next: a Format Shape pane (office-ux 5.3) with a colour picker for
   any colour; Grow/Shrink font (docedit's DocumentCommands, keys
   Ctrl+Shift+. and Ctrl+Shift+, for the owner's review); setting a font
@@ -550,3 +550,23 @@ a span in the header; an empty cell no value; plain decimals). Limits
   frame of a chart is empty (slideedit/tui could print its type and title);
   slideedit's ShapeName says "box" for a chart; legend/stacked and series
   types not editable in the dialogs yet; .xdoc charts.
+
+## 2026-11-14: typing into a new shape (office-shared 03ec3f9; ed576aa)
+- Cause: Insert > Shapes writes the box with `" "`, which reads as an
+  empty text container (0 positions, no paragraph marker). docedit
+  clamps every caret to at least 1, and doc refuses any insert past the
+  end or text before a block marker, so the first key was refused. The
+  app's `shape()` is unchanged: the fix is docedit's (an imported shape
+  with no text has the same empty body). Type in an empty container now
+  makes its paragraph first, in the word's undo step; Enter there makes
+  two paragraphs.
+- Tests (each fails before the fix): edits TestShapeTyping (every preset,
+  daemon and mirror alike, Enter, a two-line paste), service
+  TestShapeTyping (the WUI's path, daemon only), gui and tui
+  TestShapeTyping (ribbon then keys).
+- Checks: office-present `go test -race ./...` all pass; office-shared
+  only the seven R179a failures; vet on linux, windows, darwin, freebsd
+  (both repos). No UI launched, no key changed.
+- Not fixed, seen in passing: Enter on a selected shape that is not being
+  edited is refused (errNoText) where typing starts editing; worth the
+  same behaviour as typing (intoText) if the owner wants it.
