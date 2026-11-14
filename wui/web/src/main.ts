@@ -20,9 +20,10 @@ import {
 	CommandMoveSlide, CommandNewSlide, CommandNudge, CommandPaste, CommandPasteShapes, CommandPasteSlides, CommandPicture, CommandSection, CommandShape, CommandShapes, CommandSize,
 	CodeNeedsPassword, CodeWrongPassword,
 	CommandTab, CommandTable, CommandTableCells, CommandTheme, CommandTransition, CommandTransitionAll, CommandType, newPresentations, presentationsStates,
+	CommandFill, CommandFont, CommandFontSize, CommandOutline, CommandOutlineWidth,
 	ShowBlack, ShowEnd, ShowGoTo, ShowNext, ShowPause, ShowPrev, ShowReset, ShowResume, ShowStart, ShowWhite, Stale, StateEvent, Unsaved,
 } from "./deckapi.ts";
-import type { EditInput, OpenInput, Place, Presentations, Session, Shape, Show, State, Template, View } from "./deckapi.ts";
+import type { Block, EditInput, OpenInput, Place, Presentations, Run, Session, Shape, Show, State, Template, Text, View } from "./deckapi.ts";
 import { endOf, placeSelection, render, selectionOf } from "./editor.ts";
 
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
@@ -951,6 +952,85 @@ interface Item {
 	checked?: () => boolean;
 	enabled?: () => boolean;
 	choices?: { value: string; label: string }[]; // a drop-down
+	pick?: (value: string) => void; // a drop-down's choice (else by its id)
+	options?: () => [string, string][]; // a value box (font, size): its values and words
+	value?: () => string; // a value box's value now
+}
+
+// fontColours are the font colour menu's (office-shared docedit's
+// FontColors: "home.color.<id>", the daemon's text commands).
+const fontColours: [string, string][] = [["darkred", "Dark red"], ["red", "Red"], ["orange", "Orange"], ["yellow", "Yellow"],
+	["lightgreen", "Light green"], ["green", "Green"], ["lightblue", "Light blue"], ["blue", "Blue"], ["darkblue", "Dark blue"], ["purple", "Purple"]];
+
+// shapeColours are Shape Fill's and Shape Outline's (appui's ShapeColours):
+// the theme's, then the standard ones.
+const shapeColours: [string, string][] = [["var(--dark1)", "Text (theme)"], ["var(--light1)", "Background (theme)"],
+	...[1, 2, 3, 4, 5, 6].map((n): [string, string] => [`var(--accent${n})`, `Accent ${n} (theme)`]),
+	["#c00000", "Dark red"], ["#ff0000", "Red"], ["#ffc000", "Orange"], ["#ffff00", "Yellow"], ["#92d050", "Light green"],
+	["#00b050", "Green"], ["#00b0f0", "Light blue"], ["#0070c0", "Blue"], ["#002060", "Dark blue"], ["#7030a0", "Purple"]];
+
+// outlineWidths are Outline Weight's (office-shared slideedit's
+// OutlineWidths).
+const outlineWidths = ["0.25pt", "0.5pt", "0.75pt", "1pt", "1.5pt", "2.25pt", "3pt", "4.5pt", "6pt"];
+
+// fontSizes are the size box's (appui's FontSizes).
+const fontSizes = ["8", "9", "10", "10.5", "11", "12", "14", "16", "18", "20", "22", "24", "26", "28", "36", "48", "54", "60", "66", "72", "80", "96"];
+
+// fontOptions are the font box's families: the generic ones first, each
+// shown with the face the daemon draws it in ("Noto Sans (sans-serif)";
+// the deck keeps the generic name, R180b), then the daemon's.
+function fontOptions(): [string, string][] {
+	const generics = Object.entries(state?.generics ?? {}).map(([kind, face]): [string, string] => [kind, `${face} (${kind})`]);
+	return [...generics, ...(state?.fonts ?? []).map((f): [string, string] => [f, f])];
+}
+
+// textAt is the block and run the font boxes read: at the caret, else
+// the selected shape's first.
+function textAt(): { block?: Block; run?: Run } {
+	const place = currentPlace();
+	let text: Text | undefined;
+	if (place.notes) text = view?.notes;
+	else if (place.shapes?.length === 1) text = view?.shapes?.[place.shapes[0]]?.text;
+	const blocks = text?.blocks ?? [];
+	if (blocks.length === 0) return {};
+	const head = place.selection.head;
+	let block = blocks[0];
+	let at = block.at + 1;
+	if ((place.text || place.notes) && head.c) {
+		block = blocks.find((b) => b.c === head.c && b.at < head.at && head.at <= b.end) ?? block;
+		at = Math.max(head.at - 1, block.at + 1); // the character before the caret
+	}
+	let pos = block.at + 1;
+	for (const run of block.runs ?? []) {
+		const n = Array.from(run.text).length;
+		if (at < pos + n) return { block, run };
+		pos += n;
+	}
+	return { block, run: block.runs?.[block.runs.length - 1] };
+}
+
+// refreshBoxes shows the font and size at the caret as it moves in a
+// text (the ribbon is drawn again on other changes).
+function refreshBoxes(): void {
+	if (!editing && document.activeElement !== notesText) return;
+	const now = fontAt();
+	for (const [id, value] of [["home.font", now.font], ["home.fontsize", now.size]]) {
+		const select = document.querySelector<HTMLSelectElement>(`#ribbon select[data-id="${id}"]`);
+		if (!select || select.value === value) continue;
+		if (![...select.options].some((o) => o.value === value)) {
+			const option = document.createElement("option");
+			option.value = value;
+			option.textContent = value;
+			select.prepend(option);
+		}
+		select.value = value;
+	}
+}
+document.addEventListener("selectionchange", refreshBoxes);
+
+function fontAt(): { font: string; size: string; color: string } {
+	const { block, run } = textAt();
+	return { font: run?.font || block?.font || "", size: run?.size || block?.size || "", color: run?.color || block?.color || "" };
 }
 
 const layouts: [string, string][] = [["title", "Title Slide"], ["title-content", "Title and Content"], ["two-content", "Two Content"],
@@ -1043,6 +1123,7 @@ function groups(): Item[][] {
 		({ id, label, title: t, class: cls, basic, run: () => edit(id), enabled: textHere });
 	const plain = (id: string, label: string, t?: string, basic = true): Item => ({ id, label, title: t, basic, run: () => edit(id), enabled: textHere });
 	const box = () => selected.length === 1 && view?.shapes?.[selected[0]]?.kind !== "slot";
+	const formattable = () => selected.some((i) => view?.shapes?.[i]?.kind === "box");
 	const info = () => view?.slides?.[slide];
 	switch (tab) {
 		case "home":
@@ -1054,8 +1135,14 @@ function groups(): Item[][] {
 					{ id: "home.duplicate", label: "Duplicate", title: "Duplicate slide (Ctrl+D)", basic: true, run: () => edit("home.duplicate"), enabled: has },
 					{ id: "home.deleteslide", label: "Delete slide", run: () => edit("home.deleteslide"), enabled: () => (view?.slides?.length ?? 0) > 1 },
 					{ id: "home.section", label: "Section", run: section, enabled: has }],
-				[mark("home.bold", "B", "Bold (Ctrl+B)", "b"), mark("home.italic", "I", "Italic (Ctrl+I)", "i"), mark("home.underline", "U", "Underline (Ctrl+U)", "u"),
-					mark("home.strike", "S", "Strikethrough", "s", false), mark("home.subscript", "x₂", "Subscript", "", false), mark("home.superscript", "x²", "Superscript", "", false)],
+				[{ id: "home.font", label: "Font", basic: true, options: fontOptions, value: () => fontAt().font,
+					pick: (v) => edit(CommandFont, { text: v }), run: () => undefined, enabled: textHere },
+				{ id: "home.fontsize", label: "Font size", basic: true, options: () => fontSizes.map((v): [string, string] => [v, v]), value: () => fontAt().size,
+					pick: (v) => edit(CommandFontSize, { text: v }), run: () => undefined, enabled: textHere },
+				mark("home.bold", "B", "Bold (Ctrl+B)", "b"), mark("home.italic", "I", "Italic (Ctrl+I)", "i"), mark("home.underline", "U", "Underline (Ctrl+U)", "u"),
+					mark("home.strike", "S", "Strikethrough", "s", false), mark("home.subscript", "x₂", "Subscript", "", false), mark("home.superscript", "x²", "Superscript", "", false),
+					{ id: "home.color", label: "Font colour…", basic: true, run: () => undefined, enabled: textHere, pick: (v) => edit("home.color." + v),
+						choices: [{ value: "auto", label: "Automatic" }, ...fontColours.map(([value, label]) => ({ value, label }))] }],
 				[plain("home.bullets", "Bullets", "Bullets (Ctrl+Shift+L)"), plain("home.numbering", "Numbering"),
 					plain("home.align.left", "Left", "Align left (Ctrl+L)"), plain("home.align.center", "Center", "Center (Ctrl+E)"),
 					plain("home.align.right", "Right", "Align right (Ctrl+R)"), plain("home.align.justify", "Justify", undefined, false)],
@@ -1063,7 +1150,13 @@ function groups(): Item[][] {
 					{ id: "arrange.front", label: "To front", basic: true, run: () => edit("arrange.front"), enabled: box },
 					{ id: "arrange.forward", label: "Forward", run: () => edit("arrange.forward"), enabled: box },
 					{ id: "arrange.backward", label: "Backward", run: () => edit("arrange.backward"), enabled: box },
-					{ id: "arrange.back", label: "To back", basic: true, run: () => edit("arrange.back"), enabled: box }],
+					{ id: "arrange.back", label: "To back", basic: true, run: () => edit("arrange.back"), enabled: box },
+					{ id: "format.fill", label: "Shape Fill…", basic: true, run: () => undefined, enabled: formattable, pick: (v) => edit(CommandFill, { text: v }),
+						choices: [{ value: "none", label: "No fill" }, ...shapeColours.map(([value, label]) => ({ value, label }))] },
+					{ id: "format.outline", label: "Shape Outline…", basic: true, run: () => undefined, enabled: formattable, pick: (v) => edit(CommandOutline, { text: v }),
+						choices: [{ value: "none", label: "No outline" }, ...shapeColours.map(([value, label]) => ({ value, label }))] },
+					{ id: "format.weight", label: "Outline Weight…", run: () => undefined, enabled: formattable, pick: (v) => edit(CommandOutlineWidth, { text: v }),
+						choices: outlineWidths.map((w) => ({ value: w, label: w.replace("pt", " pt") })) }],
 			];
 		case "insert":
 			return [
@@ -1166,6 +1259,29 @@ function renderRibbon(): void {
 		const element = document.createElement("div");
 		element.className = "group";
 		for (const item of items) {
+			if (item.options) {
+				const select = document.createElement("select");
+				select.dataset.id = item.id;
+				select.title = item.title ?? item.label;
+				select.setAttribute("aria-label", item.label);
+				const value = item.value?.() ?? "";
+				const options = item.options();
+				if (value && !options.some(([v]) => v === value)) options.unshift([value, value]);
+				if (!value) options.unshift(["", ""]);
+				for (const [v, label] of options) {
+					const option = document.createElement("option");
+					option.value = v;
+					option.textContent = label;
+					select.appendChild(option);
+				}
+				select.value = value;
+				select.disabled = item.enabled ? !item.enabled() : !current;
+				select.addEventListener("change", () => {
+					if (select.value) item.pick?.(select.value);
+				});
+				element.appendChild(select);
+				continue;
+			}
 			if (item.choices) {
 				const select = document.createElement("select");
 				select.setAttribute("aria-label", item.label);
@@ -1184,7 +1300,8 @@ function renderRibbon(): void {
 					const value = select.value;
 					select.value = "";
 					if (!value) return;
-					if (item.id === "newslide") edit(CommandNewSlide, { text: value });
+					if (item.pick) item.pick(value);
+					else if (item.id === "newslide") edit(CommandNewSlide, { text: value });
 					else if (item.id === "layout") edit(CommandLayout, { text: value });
 					else if (item.id === "shape") edit(CommandShape, { text: value });
 					else if (item.id === "table") edit(CommandTable, { text: value });
