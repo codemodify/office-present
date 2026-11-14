@@ -109,6 +109,9 @@ func shapeBox(p render.Placed) (string, error) {
 		a.Set(kv[0], strings.Trim(kv[1], `"`))
 	}
 	box := &deck.Shape{Kind: deck.Box, Attr: a, Body: sh.Body}
+	if sh.Kind == deck.Chart { // a chart keeps its data (9.8)
+		box = &deck.Shape{Kind: deck.Chart, Attr: a, Chart: sh.Chart}
+	}
 	text := deckops.ShapeText(box)
 	if text == "" {
 		return "", errors.New("the shape does not write back")

@@ -347,15 +347,42 @@ func TestTable(t *testing.T) {
 	}
 }
 
-// TestNoCharts: Insert has no Chart (the owner, 2026-11-13: a chart on a
-// slide is a picture).
-func TestNoCharts(t *testing.T) {
-	_, app, _ := start(t, 120, nil, false)
-	for _, id := range []string{"chart.column", "chart.pie", "chart.editdata"} {
-		if app.ui.Registry.Get(id) != nil {
-			t.Errorf("%s is still offered", id)
-		}
+// TestChart: Insert > Chart > Bar adds a native chart (9.8), selected;
+// Edit Data shows its grid of inputs; a series added, a value, the title
+// and the type changed reach the daemon's deck.dj.
+func TestChart(t *testing.T) {
+	d, app, s := start(t, 160, nil, false)
+	reg := app.ui.Registry
+	if c := reg.Get("chart.editdata"); c == nil || c.IsEnabled() {
+		t.Fatal("Edit Data offered with no chart selected, or not at all")
 	}
+	if err := reg.Run("chart.bar", commands.ViaButton); err != nil {
+		t.Fatal(err)
+	}
+	wait(t, d, "the chart", func() bool { _, ok := app.selectedChart(); return ok && !app.m().Syncing() })
+	if !reg.Get("chart.editdata").IsEnabled() {
+		t.Fatal("Edit Data not offered with a chart selected")
+	}
+	p := app.editChart()
+	if p == nil || len(p.cells) != 4 || len(p.cells[0]) != 3 {
+		t.Fatal("no Edit Data dialog, or not its grid")
+	}
+	shot(t, d, "tui-chart-data")
+	p.take()
+	p.addSeries()
+	p.fill()
+	p.cells[1][3].SetText("7")
+	p.title.SetText("Sales")
+	p.kind.SetSelected(2) // line
+	p.data.Type = "line"
+	p.ok(app)
+	id := app.m().Session.ID
+	wait(t, d, "the daemon's chart", func() bool {
+		got, ok := app.selectedChart()
+		text := deckText(t, s, id)
+		return ok && got.Type == "line" && got.Title == "Sales" && strings.Contains(text, "type=line title=Sales}\n::: chart\n") &&
+			strings.Contains(text, "| Category 1 | 4.3 | 2.4 | 7 |")
+	})
 }
 
 // TestSorter: View > Slide Sorter shows the slides as cards; Right shows

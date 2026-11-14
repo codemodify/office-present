@@ -317,6 +317,8 @@ const (
 	CommandTable         = "table"         // a table of Text "<rows>x<columns>" as a box in the middle, the caret in its first cell
 	CommandNextCell      = "nextcell"      // the caret to the next cell (By -1: the previous); past the last, a new row
 	CommandTableCells    = "tablecells"    // the selected box's table's cells set to Text, JSON rows of cells' text (a cell's marks kept where its text is unchanged)
+	CommandChart         = "chart"         // a chart of type Text (column, bar, line, area, pie, doughnut, scatter) with sample data in the middle of the slide, selected; it keeps its data inline (office-format-spec.md 9.8)
+	CommandChartData     = "chartdata"     // the selected chart's type, title and data set to Text, JSON ChartData (one undo step)
 	CommandPasteSlides   = "pasteslides"   // Data: slides copied (CopyShapes' Native with Slides) added after the shown slide, the first shown
 	CommandPasteShapes   = "pasteshapes"   // Data: shapes copied (CopyShapes' Native) added on the shown slide, selected
 	CommandFont          = "font"          // the text's font family: Text (at the caret, or all of the selected shape's text)
@@ -347,6 +349,16 @@ type EditInput struct {
 	Y        float64 `json:"y,omitempty"`
 	By       int     `json:"by,omitempty"`
 	Boxes    []Box   `json:"boxes,omitempty"`
+}
+
+// ChartData is a chart's kind (column, bar, line, area, pie, doughnut,
+// scatter, combo), title and data: the first row the series' names (its
+// first cell the categories' label, usually empty), each row after a
+// category's name then its values (numbers, or empty for none).
+type ChartData struct {
+	Type  string     `json:"type"`
+	Title string     `json:"title,omitempty"`
+	Rows  [][]string `json:"rows"`
 }
 
 // CopyInput is a place whose selected shapes are copied.
@@ -571,6 +583,9 @@ type Shape struct {
 	// Table is its first table's cells as text, row by row (none: no
 	// table), which CommandTableCells sets.
 	Table [][]string `json:"table,omitempty"`
+	// Chart is the chart it is (Kind "chart"), which CommandChartData
+	// sets.
+	Chart *ChartData `json:"chart,omitempty"`
 	// Fill and Outline are a box's own fill and outline as its style
 	// says them ("#c00000", "var(--accent2)", "none"; "1pt solid #000";
 	// "" when it sets none: its default).

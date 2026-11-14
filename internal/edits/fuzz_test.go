@@ -15,6 +15,7 @@ func FuzzReplay(f *testing.F) {
 	f.Add([]byte{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20})
 	f.Add([]byte{3, 0, 4, 1, 9, 2, 12, 6, 5, 6, 6, 7, 10, 0, 11, 3})
 	f.Add([]byte{14, 2, 15, 1, 0, 0, 0, 16, 4, 17, 1, 18, 2})
+	f.Add([]byte{0, 1, 30, 2, 1, 0, 31, 0, 31, 1, 30, 5, 26, 0}) // charts inserted, their data set, copied
 	f.Fuzz(func(t *testing.T, script []byte) {
 		if len(script) > 200 {
 			script = script[:200]
@@ -34,7 +35,7 @@ func FuzzReplay(f *testing.F) {
 			}
 			var in deckapi.EditInput
 			reselect := false
-			switch script[i] % 30 {
+			switch script[i] % 32 {
 			case 0:
 				m.Go(arg % m.Count())
 				reselect = true
@@ -107,6 +108,12 @@ func FuzzReplay(f *testing.F) {
 				} else {
 					in = deckapi.EditInput{Command: deckapi.CommandFontSize, Text: []string{"12", "40.5"}[arg%4/2]}
 				}
+			case 30: // a native chart (office-format-spec.md 9.8)
+				in = deckapi.EditInput{Command: deckapi.CommandChart, Text: ChartTypes[arg%len(ChartTypes)]}
+			case 31:
+				data := []string{`{"type":"line","title":"T","rows":[["","A","B"],["x","1",""],["y","-2.5","3"]]}`,
+					`{"type":"pie","rows":[["","A"],["x","lots"]]}`, `{"type":"bar","rows":[["","A"],["","",""]]}`}
+				in = deckapi.EditInput{Command: deckapi.CommandChartData, Text: data[arg%3]}
 			case 26:
 				if c, _ := CopyShapes(m); c != nil {
 					in = deckapi.EditInput{Command: deckapi.CommandPasteShapes, Data: c.Encode()}

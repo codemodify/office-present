@@ -441,6 +441,7 @@ func (thisRef *tuiApp) hooks() appui.Hooks {
 			"home.section":            thisRef.section,
 			"insert.picture":          thisRef.insertPicture,
 			"insert.link":             thisRef.insertLink,
+			"chart.editdata":          func() { thisRef.editChart() },
 			"slideshow.frombeginning": func() { thisRef.startShow(-1) },
 			"slideshow.fromcurrent": func() {
 				if m := thisRef.m(); m != nil && m.Ready() {
@@ -458,7 +459,8 @@ func (thisRef *tuiApp) hooks() appui.Hooks {
 			"view.sorter": func() bool { return thisRef.current != nil && thisRef.current.sorter != nil },
 			"view.normal": func() bool { return thisRef.current == nil || thisRef.current.sorter == nil }},
 		Enabled: map[string]func() bool{"file.new": always, "file.open": always, "file.options": always, "view.menubar": always,
-			"view.switchwindows": always, "view.nextwindow": always, "view.previouswindow": always},
+			"view.switchwindows": always, "view.nextwindow": always, "view.previouswindow": always,
+			"chart.editdata": func() bool { _, ok := thisRef.selectedChart(); return ok }},
 	}
 }
 

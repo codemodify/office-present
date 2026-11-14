@@ -53,6 +53,9 @@ func View(d *deckbundle.Document, slide int) (deckapi.View, error) {
 			fonts(out.Text.Blocks, sh.Body, st, p.Base)
 		}
 		out.Table = TableOf(sh)
+		if c, ok := ChartOf(sh); ok {
+			out.Chart = &c
+		}
 		if sh.Kind == deck.Box {
 			out.Fill, out.Outline = boxLook(sh)
 		}
@@ -85,6 +88,8 @@ func kind(sh *deck.Shape) string {
 		return "slot"
 	case deck.Group:
 		return "group"
+	case deck.Chart:
+		return "chart"
 	}
 	return "box"
 }

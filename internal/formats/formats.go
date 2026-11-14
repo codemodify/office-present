@@ -22,6 +22,7 @@ import (
 
 	"github.com/codemodify/office-present/deckapi"
 	"github.com/codemodify/office-shared/bundle"
+	"github.com/codemodify/office-shared/chart"
 	"github.com/codemodify/office-shared/deck"
 	"github.com/codemodify/office-shared/deckbundle"
 	"github.com/codemodify/office-shared/ids"
@@ -37,6 +38,7 @@ import (
 	"github.com/codemodify/office-shared/render/pdf"
 	"github.com/codemodify/office-shared/render/pdf/deckpdf"
 	"github.com/codemodify/office-shared/render/slide"
+	"github.com/codemodify/office-shared/render/slide/charts"
 )
 
 // The formats' IDs.
@@ -111,8 +113,9 @@ const Protected = "Its password can't be kept: what is saved here opens without 
 // LegacyCharts is the compatibility bar's line for a deck saved before
 // the owner's 2026-11-13 decision (no embedding): its charts, live from a
 // workbook kept in the deck, open as their pictures, and the workbooks
-// are left out of the next save.
-const LegacyCharts = "Its charts are pictures now: a deck keeps no chart data (make charts in Sheets and paste them)"
+// are left out of the next save. Charts made since keep their data in
+// the deck (Insert > Chart, office-format-spec.md 9.8).
+const LegacyCharts = "Its old charts are pictures now: their workbooks aren't kept (Insert > Chart makes a chart that keeps its data)"
 
 // legacyEmbed finds such a chart: an embed div (office-shared's
 // doc.LegacyEmbed).
@@ -252,12 +255,17 @@ func write(d *deckbundle.Document, format string, w io.Writer) (*report.Report, 
 	return nil, fmt.Errorf("%q: %w", format, ErrUnknown)
 }
 
-// SlideOptions are how a deck's slides are laid out for export: its
-// media; the faces are office-shared's fonts.Shared (the installed fonts,
-// their OS substitutes, GoFramework UI last).
+// SlideOptions are how a deck's slides are laid out for export and
+// editing: its media; its native charts drawn (office-shared's
+// render/slide/charts, in the slide's look); the faces are office-shared's
+// fonts.Shared (the installed fonts, their OS substitutes, GoFramework UI
+// last).
 func SlideOptions(d *deckbundle.Document) slide.Options {
-	return slide.Options{Media: d.Media}
+	return slide.Options{Media: d.Media, Chart: drawChart}
 }
+
+// drawChart draws a slide's native charts (office-format-spec.md 9.8).
+var drawChart = charts.Draw(chart.Options{})
 
 // PDFOptions are a PDF's: handouts (slides a page) and notes.
 type PDFOptions struct {

@@ -74,6 +74,8 @@ var own = []commands.Command{
 	{ID: "slideshow.frombeginning", Label: "From Beginning", Icon: "play", Keys: []string{"f5"}, Keywords: []string{"present", "show", "start"}},
 	{ID: "slideshow.fromcurrent", Label: "From Current Slide", Keys: []string{"shift+f5"}, Keywords: []string{"present", "show"}},
 	{ID: "slideshow.presenter", Label: "Presenter View", Toggle: true, Keywords: []string{"notes", "timer", "next slide"}},
+	{ID: "chart.editdata", Label: "Edit Data", Icon: "table", Keywords: []string{"chart", "data", "series", "values", "categories"},
+		Tip: "The selected chart's type, title and data"},
 	{ID: "slideshow.setup", Label: "Set Up Slide Show", Keywords: []string{"monitor", "screen", "projector", "display", "presenter"},
 		Tip: "The screen the slides show on, and the presenter view on another"},
 	{ID: "view.normal", Label: "Normal", Toggle: true, Keywords: []string{"view", "edit", "slides"}},
@@ -206,6 +208,12 @@ func Build(m func() *mirror.Mirror, hooks Hooks) (*App, error) {
 		a.Registry.MustAdd(&commands.Command{ID: "design.size" + strings.ReplaceAll(size, ":", "x"), Label: label, Toggle: true,
 			Keywords: []string{"slide size", "aspect"}, Run: do(deckapi.EditInput{Command: deckapi.CommandSize, Text: size}), Enabled: ready,
 			Checked: func() bool { return ready() && edits.SlideSize(editor().Styles) == size }})
+	}
+	// Insert > Chart: a native chart keeping its data inline (9.8)
+	a.Registry.MustAdd(&commands.Command{ID: "insert.charts", Label: "Chart", Icon: "chart-column", Run: func() {}})
+	for _, kind := range edits.ChartTypes {
+		a.Registry.MustAdd(&commands.Command{ID: "chart." + kind, Label: title(kind) + " chart", Keywords: []string{"chart", "graph", "plot", "insert"},
+			Run: do(deckapi.EditInput{Command: deckapi.CommandChart, Text: kind}), Enabled: ready})
 	}
 	for _, size := range TableSizes {
 		a.Registry.MustAdd(&commands.Command{ID: "table." + size, Label: strings.Replace(size, "x", " × ", 1) + " table",
@@ -374,7 +382,8 @@ func (thisRef *App) tabs() []*ribbon.Tab {
 		group("slides", "Slides", B(large(btn("home.newslide", "I")))),
 		group("tables", "Tables", B(dropdown("insert.tables", "Table", "T", ids("table.", TableSizes...)))),
 		group("images", "Images", B(large(btn("insert.picture", "P")))),
-		group("illustrations", "Illustrations", B(dropdown("insert.shapes", "Shapes", "SH", ids("shape.", edits.Shapes...)))),
+		group("illustrations", "Illustrations", B(dropdown("insert.shapes", "Shapes", "SH", ids("shape.", edits.Shapes...))),
+			B(dropdown("insert.charts", "Chart", "CH", ids("chart.", edits.ChartTypes...))), B(btn("chart.editdata", "ED"))),
 		group("text", "Text", B(large(btn("insert.textbox", "X")))),
 		group("links", "Links", B(btn("insert.link", "K"))),
 		group("tablelayout", "Table Layout", B(btn("table.insertrow", "RB")), btn("table.insertrowabove", "RA"),
