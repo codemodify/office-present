@@ -74,6 +74,7 @@ func (thisRef *guiApp) newDeckWindow(session deckapi.Session) (*deckWindow, erro
 	// No File backstage in the GUI (the owner, 2026-11-15): its actions
 	// are the title bar's buttons (titlebar.go); the TUI keeps its own.
 	app.Ribbon.Backstage = nil
+	rgui.StandIns(app.Registry, standInIcons, standInGlyphs)
 	w.ui = app
 	w.status = widgets.NewStatusBar("Opening…", "", "")
 	w.notice = widgets.NewLabel("")
@@ -87,17 +88,14 @@ func (thisRef *guiApp) newDeckWindow(session deckapi.Session) (*deckWindow, erro
 	w.shell = rgui.NewShell(app.Ribbon, w.body, func(string) widget.Component { return nil })
 	w.shell.OnPrefs = thisRef.prefsChanged
 	w.shell.Ribbon.HideLayer = true // the Advanced switch is the title bar's
+	// the buttons icons alone, their words the tooltips (the owner,
+	// 2026-11-15); stand-ins where the framework has no mark (icons.go)
+	w.shell.Ribbon.IconsOnly = true
 	thisRef.applyPrefs(app.Ribbon)
 	w.bar = w.titleBar()
-	// the quick access bar (Present among its buttons: play, R147) and
-	// the command search above the ribbon (5.1: PowerPoint keeps them in
-	// its title bar; the window's frame is the system's here)
-	search := widgets.NewButton("Search (Alt+Q)", func() { w.shell.OpenSearch() })
-	search.SetAccessibleName("Search commands")
-	top := widgets.NewRow(rgui.NewQuickAccess(w.shell.Ribbon), widgets.NewStretch(), search).WithGap(8).WithPadding(4, 2, 8, 2)
-	root := widgets.NewColumn(widgets.NewBox(widgets.BackgroundSurface, top))
-	root.AddFlex(w.shell, 1)
-	w.root = root
+	// no quick access row: Undo, Redo, Present and Search are the title
+	// bar's (the owner, 2026-11-15)
+	w.root = w.shell
 	w.mirror = mirror.Open(session, mirror.Options{
 		API:  thisRef.api,
 		Post: thisRef.application.Post,

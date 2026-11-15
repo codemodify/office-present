@@ -29,6 +29,9 @@ import (
 	"goframework.io/cliflags"
 	ui "goframework.io/desktop-ui"
 	_ "goframework.io/desktop-ui-platform-all"
+	// every framework theme in Settings › Appearance (the owner,
+	// 2026-11-15); Breeze light stays the default
+	_ "goframework.io/desktop-ui-themes-all"
 	"goframework.io/terminal"
 	disk "goframework.io/vfs-source-disk"
 )

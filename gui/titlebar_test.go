@@ -47,6 +47,30 @@ func TestTitleBar(t *testing.T) {
 	if b.New == nil || b.Open == nil || b.Save == nil || b.Export == nil || b.PrintMenu == nil || b.Settings == nil || b.Advanced == nil {
 		t.Fatal("a title bar button is missing")
 	}
+	// Undo, Redo, Present and Search left the quick access row (gone)
+	if b.Undo == nil || b.Redo == nil || b.Search == nil || w.root != widget.Component(w.shell) {
+		t.Fatal("Undo, Redo or Search not in the title bar, or the quick access row still there")
+	}
+	present := false
+	for _, c := range b.Buttons() {
+		if ib, ok := c.(*widgets.IconButton); ok && ib.Icon == style.IconPlay && strings.HasPrefix(ib.Tip, "From Beginning") {
+			present = true
+		}
+	}
+	if !present {
+		t.Error("no Present button in the title bar")
+	}
+	// the ribbon's buttons are icons alone, stand-ins drawn in every set
+	for id := range standInIcons {
+		if c := w.ui.Registry.Get(id); c != nil {
+			if got, ok := style.IconByStem(c.Icon); !ok || !style.Drawable(got) {
+				t.Errorf("%s: %q is not a mark every set draws", id, c.Icon)
+			}
+		}
+	}
+	if !w.shell.Ribbon.IconsOnly {
+		t.Error("the ribbon shows words")
+	}
 	for want, got := range map[string]string{
 		"New presentation from a template (Ctrl+N: a blank one)": b.New.Tip,
 		"Open (Ctrl+O)":                        b.Open.Tip,
@@ -169,5 +193,8 @@ func TestSettings(t *testing.T) {
 func TestThemeFile(t *testing.T) {
 	if got := ThemeFile(); !strings.HasSuffix(got, filepath.Join("office-present", "office-present-gui-theme.json")) {
 		t.Fatalf("theme file %q", got)
+	}	// every framework theme linked (the owner, 2026-11-15)
+	if n := len(style.ListThemes()); n < 40 {
+		t.Errorf("%d themes in the build", n)
 	}
 }

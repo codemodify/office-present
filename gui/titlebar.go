@@ -5,6 +5,8 @@ import (
 	"github.com/codemodify/office-shared/ui/commands"
 	"github.com/codemodify/office-shared/ui/titlebar"
 	widgets "goframework.io/desktop-ui-widgets"
+	"goframework.io/desktop-ui/style"
+	"goframework.io/desktop-ui/widget"
 )
 
 // The window's title bar (the owner, 2026-11-15, as office-documents'):
@@ -50,7 +52,26 @@ func (thisRef *deckWindow) titleBar() *titlebar.Bar {
 			}
 		},
 		Settings: thisRef.showSettings,
+		Search:   func() { thisRef.shell.OpenSearch() },
+		More:     thisRef.presentButton(),
 	})
+}
+
+// presentButton is Present (from the beginning, F5), which was in the
+// quick access row: the title bar's after Redo.
+func (thisRef *deckWindow) presentButton() []widget.Component {
+	reg := thisRef.ui.Registry
+	c := reg.Get("slideshow.frombeginning")
+	if c == nil {
+		return nil
+	}
+	tip := c.Label
+	if k := c.Shortcut(commands.GUI); k != "" {
+		tip += " (" + k + ")"
+	}
+	return []widget.Component{widgets.NewIconButton(style.IconPlay, tip, func() {
+		_ = reg.Run("slideshow.frombeginning", commands.ViaButton)
+	})}
 }
 
 // exportFormats are Export's rows: the backstage's Export page's, PDF and
