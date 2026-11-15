@@ -1,0 +1,13 @@
+{
+  "app": "office-present",
+  "programs": [
+    {"name": "office-presentd", "dir": ".", "package": "./daemon"},
+    {"name": "office-present-gui", "dir": ".", "package": "./gui"},
+    {"name": "office-present-tui", "dir": ".", "package": "./tui"},
+    {"name": "office-present-wui", "dir": ".", "package": "./wui"}
+  ],
+  "tests": [
+    {"dir": ".", "go": "-race ./..."}
+  ],
+  "vm": {"timeout": 900, "screen": [1366, 768]}
+}

@@ -228,6 +228,85 @@ Seen: e2e TestOnlyTheUserComesIn failed once in a full -race run ("a
 wrong token or certificate") and passed on its own and in the next full
 run: watch for a flake.
 
+## The pre-try gate (2026-11-15, the owner's rule)
+The owner tries an app from the user's side only and expects the basics
+to work first; the same smoke is the app's regression test.
+- **After every change:** `go test ./e2e/` (capped.sh + env -i, as
+  above). Its TestSmoke (e2e/smoke_test.go) is the host part: the four
+  programs built as they ship, fresh folders; the TUI in a
+  pseudo-terminal (e2e/tty_test.go, the calculator's copy plus alive,
+  holds and ends, until goframework R236), the WUI's server and its
+  WebSocket (the daemon watched through it, as the page does), the GUI's
+  headless frame. Non-critical steps carry on after a failure.
+- **Before a hand-off:** `python3 ~/go/src/goframework.io/tools/pretry.py office-present`
+  (the race suite, the programs built as the try folder's build.sh
+  does, then e2e/smoke/vm.py in desk under its lock: sway at 1366x768,
+  fresh homes; the GUI by its accessible names, the TUI in
+  desktop-ui-sample-terminal, the WUI in Chromium). Fixtures beside
+  vm.py: features.pptx (LibreOffice's) and talk.xdeck (the same through
+  `office-presentd convert`).
+- Host steps (19): daemon; page served; WebSocket; TUI opens the .pptx;
+  a new slide (Ctrl+M, else the search) and its title typed; a shape from
+  the search typed on while selected; Enter on a selected shape; a chart;
+  Ctrl+S keeps .pptx; F12 as .xdeck; Export as PDF from the search asks
+  the name; File shows the themes and the open deck; File › Export ›
+  Export as PDF (then the keys back on the slide); the GUI paints the
+  .xdeck headless; F5 and Escape; Ctrl+Z/Ctrl+Y; File › New from a
+  theme; Ctrl+C quits.
+- VM steps: 42, in desk: the daemon and the page's server; the GUI: opens,
+  the first window within the screen, the title bar's buttons named, the
+  icon-only ribbon's buttons named (a tooltip tried), the title typed,
+  New slide, Layout, Duplicate slide, Shapes › Rectangle typed on, Enter
+  on a shape selected by a click and by Tab, Insert › Chart, Undo/Redo
+  in the title bar, From Beginning and F5 (full screen, Escape ends),
+  Save on a new deck (Save As), New's themes (Harbour), Return in the
+  file dialog, Open .pptx, Save by a click, Save held, Open .xdeck,
+  Export's menu to PDF, Print's menu, Settings › Appearance (Breeze
+  light, no theme file), Search, Advanced; the TUI: opens the .xdeck,
+  Tab/typing/Ctrl+S, F5/Escape, Export as PDF; the page: decks shown,
+  Tab and typing, Enter on a shape, Save As, Export (a PDF downloaded),
+  Present, no console error; the GUI's close.
+- Verdict: **FAIL** (2026-11-15; tests 122 s, build 9 s, VM ~600 s,
+  about 20 minutes with desk's queue). Every failing step fails because
+  of the app or the framework: run 4 has 38 of 42 VM steps ok; the
+  race suite passes but for TestSmoke's app steps.
+- Bugs the gate finds (left for the app or the framework, 2026-11-15):
+  - GUI, "the first window is within the screen": 1284x795 on 1366x768
+    (status bar cut off; shot vm/gui-main.png of the 2026-11-15 full
+    run). Fixed since at the framework level (the first size clamped to
+    the work area): run 4 opened at 1280x768 and passed.
+  - GUI, "Shapes › Rectangle … typing on it while selected": after a
+    pick in the Shapes menu the new shape is selected but typing doesn't
+    reach it (the keyboard is not given back to the slide); vm/gui-shape.png.
+    A click on the slide first makes Enter and typing work.
+  - The owner's known bug, Enter on a selected shape, does **not**
+    reproduce in the GUI (both steps pass: selected by a click and by
+    Tab); in the page it does misbehave (next item).
+  - Page (WUI), "Tab selects a shape, typing types into it" and "Enter
+    on a selected shape": only the first typed character lands ("Gate
+    deckW"), and the rest goes in reversed at the text's start
+    ("s\tdrowGate deckWeb"): the caret doesn't follow the typing once
+    the shape's editor takes over (keys sent by the DevTools protocol, as
+    a keyboard sends them; report notes "web typing", "web enter").
+  - GUI, "Return in the file dialog's Path field": the toolkit's file
+    dialog (desktop-ui-widgets) reads a typed file's path as a folder on
+    Return ("readdirent …/features.pptx: not a directory"), in Open and
+    Save alike; vm/gui-stuck-Open.png. Its Open/Save button works (the
+    other steps use it).
+  - TUI (host TestSmoke): Ctrl+M (New slide) arrives as Enter in a
+    terminal without the kitty keyboard protocol; File's Home page is
+    built once at start (no themes, no open decks); File's page list
+    takes no mouse clicks; after Export as PDF the keys don't reach the
+    slide; Ctrl+Z doesn't undo (terminal-ui's app.suspend is Ctrl+Z too);
+    Ctrl+C doesn't quit while the slide has the keyboard (Copy is Ctrl+C
+    too) though the status line says "^C Quit". The search's Enter does
+    *not* reach the next prompt here (documents' bug doesn't hold).
+  - Notes, not failures: in desk's bare session Print says "Printing:
+    platform: nothing to print with"; Appearance's list doesn't scroll
+    to the chosen theme (Breeze (Plasma 6), selected, out of view); no
+    tooltip shows on hover in headless sway; New, Export and Print are
+    MenuButtons with no accessible action (pressed by the pointer here).
+
 ## Where it stands
 - Commits (dev, local, not pushed): 0c10fd5 the daemon (API, formats,
   edits, service, mirror, templates, convert, shows, e2e, fuzz); 6f09eca
