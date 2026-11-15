@@ -15,9 +15,9 @@ import (
 	"github.com/codemodify/office-present/internal/mirror"
 	"github.com/codemodify/office-present/internal/templates"
 	"github.com/codemodify/office-shared/deckbundle"
-	"github.com/codemodify/office-shared/ui/commands"
 	rgui "github.com/codemodify/office-shared/ui/ribbon/gui"
 	"github.com/codemodify/office-shared/ui/slideedit"
+	"github.com/codemodify/office-shared/ui/titlebar"
 	ui "goframework.io/desktop-ui"
 	printing "goframework.io/desktop-ui-print"
 	widgets "goframework.io/desktop-ui-widgets"
@@ -26,8 +26,9 @@ import (
 
 // deckWindow is a window showing one deck: the ribbon over the canvas
 // (thumbnails, the slide, the notes), the bars above it (compatibility,
-// recovered decks, the first run's note, a show running elsewhere), the
-// status bar below; and its slide show's window while one runs.
+// recovered decks, a show running elsewhere), the status bar below; its
+// title bar (the window's while its tab is shown); and its slide show's
+// window while one runs.
 type deckWindow struct {
 	app    *guiApp
 	window *ui.Window
@@ -36,6 +37,7 @@ type deckWindow struct {
 	mirror *mirror.Mirror
 	ui     *appui.App
 	shell  *rgui.Shell
+	bar    *titlebar.Bar
 	body   *widgets.FlexBox
 	// pick answers the file dialogs in tests (nil: the dialog)
 	pick    func(options widgets.FileDialogOptions, picked func(path string))
@@ -69,6 +71,9 @@ func (thisRef *guiApp) newDeckWindow(session deckapi.Session) (*deckWindow, erro
 	if err != nil {
 		return nil, err
 	}
+	// No File backstage in the GUI (the owner, 2026-11-15): its actions
+	// are the title bar's buttons (titlebar.go); the TUI keeps its own.
+	app.Ribbon.Backstage = nil
 	w.ui = app
 	w.status = widgets.NewStatusBar("Opening…", "", "")
 	w.notice = widgets.NewLabel("")
@@ -79,9 +84,11 @@ func (thisRef *guiApp) newDeckWindow(session deckapi.Session) (*deckWindow, erro
 	w.body.Add(w.bars)
 	w.body.AddFlex(w.canvas, 1)
 	w.body.Add(w.status)
-	w.shell = rgui.NewShell(app.Ribbon, w.body, w.page)
+	w.shell = rgui.NewShell(app.Ribbon, w.body, func(string) widget.Component { return nil })
 	w.shell.OnPrefs = thisRef.prefsChanged
+	w.shell.Ribbon.HideLayer = true // the Advanced switch is the title bar's
 	thisRef.applyPrefs(app.Ribbon)
+	w.bar = w.titleBar()
 	// the quick access bar (Present among its buttons: play, R147) and
 	// the command search above the ribbon (5.1: PowerPoint keeps them in
 	// its title bar; the window's frame is the system's here)
@@ -155,9 +162,6 @@ func (thisRef *deckWindow) refresh() {
 	}
 	if bar := thisRef.recoveredBar(); bar != nil {
 		thisRef.bars.Add(bar)
-	}
-	if !thisRef.app.state.Settings.Welcomed && thisRef.app.welcomeShown == thisRef {
-		thisRef.bars.Add(thisRef.welcomeBar())
 	}
 	if thisRef.running != nil && thisRef.show == nil {
 		thisRef.bars.Add(thisRef.showBar())
@@ -250,17 +254,6 @@ func compatText(lines []string, imported string) string {
 	return "This file holds what can't be saved back exactly: " + text + "."
 }
 
-// welcomeBar is the first run's note (5.6), shown once.
-func (thisRef *deckWindow) welcomeBar() widget.Component {
-	label := widgets.NewLabel("This is the simple view. Turn on Advanced (top right) for transitions and animations. Press Alt+Q to find any command, F5 to present.")
-	dismiss := widgets.NewButton("Got it", func() {
-		settings := thisRef.app.state.Settings
-		settings.Welcomed = true
-		thisRef.app.setSettings(settings)
-	})
-	return widgets.NewBox(widgets.BackgroundSurfaceAlt, widgets.NewPad(6, widgets.NewRow(label, widgets.NewStretch(), dismiss).WithGap(8)))
-}
-
 // showBar says a show of this deck runs (started in another window, a
 // terminal or a browser) and offers it here.
 func (thisRef *deckWindow) showBar() widget.Component {
@@ -329,7 +322,7 @@ func (thisRef *deckWindow) hooks() appui.Hooks {
 			"view.switchwindows":      thisRef.app.switchMenu,
 			"view.nextwindow":         func() { thisRef.app.stepTab(1) },
 			"view.previouswindow":     func() { thisRef.app.stepTab(-1) },
-			"file.options":            func() { thisRef.shell.ShowBackstage(false); thisRef.shell.Backstage.Show("options", false) },
+			"file.options":            thisRef.showSettings,
 			"home.cut":                thisRef.either((*slideView).Cut, (*sorterView).Cut),
 			"home.copy":               thisRef.either((*slideView).Copy, (*sorterView).Copy),
 			"home.paste":              thisRef.either((*slideView).Paste, (*sorterView).Paste),
@@ -678,122 +671,7 @@ func (thisRef *deckWindow) section() {
 		})
 }
 
-// ---- the backstage's pages --------------------------------------------------
-
-func (thisRef *deckWindow) page(id string) widget.Component {
-	title := func(text string) widget.Component { return widgets.NewTitle(text) }
-	column := widgets.NewColumn().WithGap(10).WithPad(24)
-	switch id {
-	case "home", "new":
-		column.Add(title("New"))
-		column.Add(thisRef.templateButtons())
-		if id == "home" {
-			column.Add(title("Open presentations"))
-			column.Add(thisRef.openList())
-		}
-	case "open":
-		column.Add(title("Open"))
-		column.Add(widgets.NewButton("Browse…", thisRef.open))
-		column.Add(title("Open presentations"))
-		column.Add(thisRef.openList())
-	case "info":
-		s := thisRef.mirror.Session
-		column.Add(title("Info"))
-		path := s.Path
-		if path == "" {
-			path = "not saved yet"
-		}
-		column.Add(widgets.NewLabel("Title: " + s.Title))
-		column.Add(widgets.NewLabel("Location: " + path))
-		column.Add(widgets.NewLabel("Format: " + thisRef.formatName(s)))
-		column.Add(widgets.NewLabel(plural(s.Slides, "slide", "slides")))
-		if len(s.Compat) > 0 {
-			column.Add(widgets.NewTitle("Compatibility"))
-			for _, line := range s.Compat {
-				column.Add(widgets.NewLabel("• " + line))
-			}
-		}
-	case "export":
-		column.Add(title("Export"))
-		column.Add(widgets.NewButton("Export as PDF…", func() { thisRef.exportPDF(0, false) }))
-		column.Add(widgets.NewButton("Handouts, 3 slides a page (PDF)…", func() { thisRef.exportPDF(3, false) }))
-		column.Add(widgets.NewButton("Notes pages (PDF)…", func() { thisRef.exportPDF(0, true) }))
-		column.Add(widgets.NewButton("Every slide as a picture (PNG)…", thisRef.exportPictures))
-		column.Add(widgets.NewLabel("Save a copy in another format, without changing this presentation's own:"))
-		for _, f := range thisRef.app.state.Formats {
-			if !f.Save {
-				continue
-			}
-			f := f
-			column.Add(widgets.NewButton(f.Name+" ("+f.Ext+")…", func() { thisRef.exportCopy(f) }))
-		}
-	case "print":
-		column.Add(title("Print"))
-		column.Add(widgets.NewLabel("The system's print dialog chooses the printer, the copies, the pages and the paper, with a preview."))
-		column.Add(widgets.NewButton("Print slides…", func() { thisRef.print(0, false) }))
-		column.Add(widgets.NewButton("Print handouts (3 slides a page, room for notes)…", func() { thisRef.print(3, false) }))
-		column.Add(widgets.NewButton("Print notes pages…", func() { thisRef.print(0, true) }))
-	case "options":
-		column.Add(title("Options"))
-		settings := thisRef.app.state.Settings
-		column.Add(widgets.NewCheckbox("Advanced: the full ribbon, every tool (Ctrl+Alt+A)", settings.Advanced, func(on bool) {
-			if on {
-				thisRef.ui.Ribbon.SetLayer(commands.Advanced)
-			} else {
-				thisRef.ui.Ribbon.SetLayer(commands.Basic)
-			}
-		}))
-		column.Add(widgets.NewCheckbox("A classic menu bar above the ribbon (in Advanced)", settings.MenuBar, func(on bool) {
-			thisRef.ui.Ribbon.SetMenuBar(on)
-		}))
-		column.Add(widgets.NewCheckbox("Presenter view when a slide show starts (notes, next slide, timer)", settings.Presenter, func(on bool) {
-			s := thisRef.app.state.Settings
-			s.Presenter = on
-			thisRef.app.setSettings(s)
-		}))
-	default:
-		return nil
-	}
-	return widgets.NewScrollView(column)
-}
-
-// templateButtons are Blank and the themes, Blank first (5.6: themes
-// first, Keynote's way).
-func (thisRef *deckWindow) templateButtons() widget.Component {
-	column := widgets.NewColumn().WithGap(6)
-	blank := widgets.NewButton("Blank presentation", func() {
-		thisRef.shell.HideBackstage()
-		thisRef.app.newDeck("")
-	})
-	column.Add(widgets.NewRow(blank, widgets.NewLabel("One empty title slide (Ctrl+N)"), widgets.NewStretch()).WithGap(10))
-	for _, t := range thisRef.app.templates {
-		t := t
-		column.Add(widgets.NewRow(widgets.NewButton(t.Title, func() {
-			thisRef.shell.HideBackstage()
-			thisRef.app.newDeck(t.ID)
-		}), widgets.NewLabel(t.Description), widgets.NewStretch()).WithGap(10))
-	}
-	return column
-}
-
-// openList are the decks open, each a button to its window.
-func (thisRef *deckWindow) openList() widget.Component {
-	column := widgets.NewColumn().WithGap(4)
-	for _, s := range thisRef.app.state.Sessions {
-		s := s
-		label := s.Title
-		if s.Path != "" {
-			label += "   " + filepath.Dir(s.Path)
-		}
-		column.Add(widgets.NewRow(widgets.NewButton(label, func() {
-			thisRef.shell.HideBackstage()
-			thisRef.app.want(s.ID)
-		}), widgets.NewStretch()))
-	}
-	return column
-}
-
-// exportCopy saves a copy in a format (File > Export).
+// exportCopy saves a copy in a format (the title bar's Export).
 func (thisRef *deckWindow) exportCopy(f deckapi.Format) {
 	s := thisRef.mirror.Session
 	name := strings.TrimSuffix(s.Title, filepath.Ext(s.Title)) + f.Ext

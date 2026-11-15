@@ -7,6 +7,7 @@ import (
 	"github.com/codemodify/office-present/deckapi"
 	"github.com/codemodify/office-shared/ui/commands"
 	"github.com/codemodify/office-shared/ui/ribbon"
+	"github.com/codemodify/office-shared/ui/titlebar"
 	ui "goframework.io/desktop-ui"
 	widgets "goframework.io/desktop-ui-widgets"
 	"goframework.io/desktop-ui/platform"
@@ -25,8 +26,8 @@ type guiApp struct {
 	order       []*deckWindow
 	// firstWindow is the window made at start, the first deck's.
 	firstWindow *ui.Window
-	// welcomeShown is the window that shows the first run's note and the
-	// recovered decks (the first one).
+	// welcomeShown is the window that shows the recovered decks (the
+	// first one).
 	welcomeShown *deckWindow
 	// files are the files to open at launch; launched once the first
 	// state came and they were asked for (or a blank deck, Q6).
@@ -52,6 +53,10 @@ type guiApp struct {
 	current    *deckWindow
 	closingAll bool
 	switching  *widgets.PopupMenu
+	// themeFile keeps the theme picked in Settings › Appearance ("": none
+	// kept); settings is the Settings dialog while it shows
+	themeFile string
+	settings  *titlebar.Settings
 }
 
 func newGUIApp(application *ui.Application, first *ui.Window, files []string, headless bool) *guiApp {

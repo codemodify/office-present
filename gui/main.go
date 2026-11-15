@@ -2,8 +2,10 @@
 // goframework's desktop-ui: the decks office-presentd owns, a window each,
 // in PowerPoint's shape (office-ux.md 5): the ribbon (Basic and Advanced,
 // Ctrl+Alt+A, remembered; a classic menu bar as an option in Advanced),
-// the command search (Alt+Q), key tips (Alt, F10), the File backstage,
-// the thumbnails, the slide canvas and the notes, the status bar, the
+// the title bar's New, Open, Save (held: Save As), Export, Print and
+// Settings and the Advanced switch (the owner, 2026-11-15: no File
+// backstage), the command search (Alt+Q), key tips (Alt, F10), the
+// thumbnails, the slide canvas and the notes, the status bar, the
 // compatibility bar for files in a foreign format; slide shows full
 // screen, with a presenter view (one window: desktop-ui does not list the
 // screens yet, goframework R146). It launches into a blank deck (Q6), or
@@ -23,11 +25,12 @@ import (
 
 	"github.com/codemodify/office-present/deckapi"
 	"github.com/codemodify/office-present/internal/link"
-	"github.com/codemodify/office-shared/ui/look"
+	"github.com/codemodify/office-shared/ui/look/light"
 	"goframework.io/cliflags"
 	ui "goframework.io/desktop-ui"
 	_ "goframework.io/desktop-ui-platform-all"
 	"goframework.io/terminal"
+	disk "goframework.io/vfs-source-disk"
 )
 
 // Version is office-present-gui's; a release may set it with
@@ -87,12 +90,20 @@ func run(given *flags, files []string) error {
 	ctx, quit := context.WithCancel(context.Background())
 	defer quit()
 
-	application := ui.New(ui.Options{Headless: given.Headless, AppID: "net.codemodify.office-present", Theme: look.Theme()})
+	// The look: Breeze light until a theme is picked in Settings ›
+	// Appearance (the owner, 2026-11-15), kept in a file of this program's
+	// own (goframework R218); look.json is never written.
+	themeFile := ThemeFile()
+	application := ui.New(ui.Options{Headless: given.Headless, AppID: "net.codemodify.office-present", Theme: light.StartTheme(themeFile), WatchLook: true})
+	// no window-menu button in the caption desktop-ui draws (the owner's,
+	// as in comms-chat-lan and office-documents)
+	application.SetHideWindowMenu(true)
 	first, err := application.NewWindow(windowOptions(given.Headless))
 	if err != nil {
 		return err
 	}
 	app := newGUIApp(application, first, files, given.Headless)
+	app.themeFile = themeFile
 	app.api = link.Start(ctx, link.Options{
 		Address: address, Name: "desktop", Version: Version, Token: token,
 		Ensure: given.Daemon == "", // the default address: started when it does not answer (R115)
@@ -129,4 +140,18 @@ func run(given *flags, files []string) error {
 		return nil
 	}
 	return application.Run()
+}
+
+// themeFileName is the window's own theme, in the app's settings folder.
+const themeFileName = "office-present-gui-theme.json"
+
+// ThemeFile is where the window keeps the theme picked in Settings ›
+// Appearance: ~/.config/office-present/office-present-gui-theme.json on
+// Linux; "" where the folder is unknown (light, nothing kept).
+func ThemeFile() string {
+	places, err := disk.UserPlaces("office-present")
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(places.Config, themeFileName)
 }

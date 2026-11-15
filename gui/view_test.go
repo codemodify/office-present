@@ -174,10 +174,6 @@ func TestLaunchTypeUndo(t *testing.T) {
 		return state.Settings.Advanced && w.ui.Ribbon.Layer() == commands.Advanced
 	})
 	shot(t, application, w.window, "gui-advanced")
-	w.shell.ShowBackstage(false)
-	application.PumpOnce()
-	shot(t, application, w.window, "gui-backstage")
-	w.shell.HideBackstage()
 }
 
 // TestDragSendsGeometry: a text box dragged on the canvas reaches the

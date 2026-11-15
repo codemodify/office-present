@@ -79,6 +79,7 @@ func (thisRef *guiApp) showTab(w *deckWindow) {
 		return
 	}
 	thisRef.current = w
+	w.bar.Attach(thisRef.win) // the shown deck's title bar
 	thisRef.slot.ClearChildren()
 	thisRef.slot.AddFlex(w.root, 1)
 	thisRef.slot.RequestLayout()
