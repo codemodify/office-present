@@ -162,6 +162,33 @@ ui/look/light, titlebar.ShowSettings, Print as a menu); desktop-ui-widgets
   Export)? The quick access row stays (Save there too). Toolbar icons were
   not asked for here (documents' IconsOnly is one line away).
 
+
+### Round 2 (the owner's answers, 2026-11-15)
+- **The quick access row is gone**: Undo and Redo sit in the title bar after
+  the file buttons (greyed with their commands), Search (Alt+Q) at the far
+  end beside Advanced (office-shared titlebar b60a7c8..). The quick access
+  model is unchanged, so Alt then 1, 2, 3 still run its commands, though no
+  number shows now (no widget draws them): the owner may want those tips
+  dropped.
+- **Every framework theme linked** (desktop-ui-themes-all; Breeze light
+  stays the default): GUI about +7.5 MB, recorded in the baseline.
+- Tests: the title bar test checks Undo, Redo, Search and no row;
+  TestThemeFile checks 40+ themes; go test -race of every package; vet on
+  linux, windows, darwin, freebsd. desk VM round (odtb/round9.sh): Basic and
+  Advanced ribbons, Alt+Q's search, Settings, under Breeze light with
+  look.json dark. The title-bar buttons were still small: the in-flight
+  caption-size change in desktop-ui was not committed yet.
+- **Icons only**: the ribbon's buttons are icons alone, large Advanced ones
+  too (Ribbon.IconsOnly); stand-ins in gui/icons.go (duplicate Plus, delete
+  slide and table row Trash, section Tag, front/back arrows, fill
+  Highlight, outline Pen, weight Rows, link Attach, table inserts arrows,
+  apply to all Check, from current ArrowRight, set up Settings, presenter
+  User, hide Eye, normal Layout, sorter Cards, switch windows Columns, menu
+  bar Menu; glyphs 16:9 and 4:3); words kept for Bring forward and Send
+  backward. Present (from the beginning, F5) moved from the row to the title
+  bar after Redo. Missing marks: R231.
+- Commit: 90e7186.
+
 ## The 2026-11-13 office round (suite queue items 0 and 1)
 Local commits (dev, not pushed), each green (vet on six systems, -race
 package by package, e2e):
