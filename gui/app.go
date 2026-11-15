@@ -74,7 +74,7 @@ func (thisRef *guiApp) windowOptions() platform.WindowOptions { return windowOpt
 
 // windowOptions are a deck window's.
 func windowOptions(headless bool) platform.WindowOptions {
-	return platform.WindowOptions{Title: "Present", Width: 1280, Height: 860, MinWidth: 640, MinHeight: 480, Headless: headless}
+	return platform.WindowOptions{Title: "Present", Width: 1200, Height: 700, MinWidth: 640, MinHeight: 480, Headless: headless}
 }
 
 // connected is told a connection was made: the templates read, and at

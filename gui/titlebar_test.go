@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/codemodify/office-present/internal/edits"
 	"os"
 	"path/filepath"
 	"strings"
@@ -10,6 +11,7 @@ import (
 	"github.com/codemodify/office-shared/ui/commands"
 	ui "goframework.io/desktop-ui"
 	widgets "goframework.io/desktop-ui-widgets"
+	"goframework.io/desktop-ui/a11y"
 	"goframework.io/desktop-ui/platform"
 	"goframework.io/desktop-ui/style"
 	"goframework.io/desktop-ui/widget"
@@ -193,8 +195,47 @@ func TestSettings(t *testing.T) {
 func TestThemeFile(t *testing.T) {
 	if got := ThemeFile(); !strings.HasSuffix(got, filepath.Join("office-present", "office-present-gui-theme.json")) {
 		t.Fatalf("theme file %q", got)
-	}	// every framework theme linked (the owner, 2026-11-15)
+	} // every framework theme linked (the owner, 2026-11-15)
 	if n := len(style.ListThemes()); n < 40 {
 		t.Errorf("%d themes in the build", n)
 	}
+}
+
+// TestInsertedShapeTakesTyping: after Shapes › Rectangle, picked with the
+// keyboard elsewhere (the ribbon), the slide has it and typing goes into
+// the new shape (the pre-try gate, 2026-11-15).
+func TestInsertedShapeTakesTyping(t *testing.T) {
+	application, app, s := start(t)
+	w := app.order[0]
+	w.window.RequestFocus(w.shell.Ribbon)
+	application.PumpOnce()
+	id := "shape." + edits.Shapes[0]
+	if err := w.ui.Registry.Run(id, commands.ViaButton); err != nil {
+		t.Fatal(err)
+	}
+	wait(t, application, "the slide has the keyboard", func() bool { return w.window.Focus() == widget.Component(w.view) })
+	wait(t, application, "the shape selected", func() bool { return len(w.mirror.Editor.Selected()) == 1 && !w.mirror.Syncing() })
+	w.window.Type("Typed in") // typing on the selected shape types into it
+	wait(t, application, "the text in the shape", func() bool { return strings.Contains(deckText(t, s, w.mirror.Session.ID), "Typed in") })
+}
+
+// TestChartIsAccessible: an inserted chart is on the accessibility bus,
+// an image with its type, title and data (the pre-try gate, 2026-11-15).
+func TestChartIsAccessible(t *testing.T) {
+	application, app, _ := start(t)
+	w := app.order[0]
+	if err := w.ui.Registry.Run("chart.column", commands.ViaButton); err != nil {
+		t.Fatal(err)
+	}
+	found := ""
+	wait(t, application, "the chart's accessible node", func() bool {
+		for _, n := range w.view.Canvas.AccessibleItems() {
+			if n.Role == a11y.RoleImage && strings.HasPrefix(n.Name, "Column chart") && strings.Contains(n.Description, "Series 1:") {
+				found = n.Name
+				return true
+			}
+		}
+		return false
+	})
+	_ = found
 }

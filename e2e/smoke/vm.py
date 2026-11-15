@@ -124,17 +124,6 @@ def fits_or_resize(s, gui):
         s.note(f"gui: made {gui.first[0]}x{gui.first[1]} to fit the screen")
 
 
-def answer_prompt(s, page, text):
-    """Answers the page's window.prompt with text, once it shows."""
-    def answered():
-        try:
-            page.send("Page.handleJavaScriptDialog", {"accept": True, "promptText": text}, timeout=3)
-            return True
-        except AssertionError:
-            return False
-    s.wait("the page's prompt answered", answered, timeout=10, every=0.3)
-
-
 def inside(n, box):
     x, y, w, h = box
     return x <= n["box"][0] < x + w and y <= n["box"][1] < y + h
@@ -175,16 +164,6 @@ def slides(gui):
 
 def status(gui):
     return [n["name"] for n in gui.tree() if n["role"] == "label" and n["box"][1] > gui.size()[1] - 40]
-
-
-def page_click(page, selector):
-    """A real press and release in the middle of the element (the page's
-    shapes take mousedown, not click)."""
-    box = page.eval(f"(() => {{ const r = document.querySelector({selector!r})?.getBoundingClientRect(); return r ? [r.x + r.width / 2, r.y + r.height / 2] : null; }})()")
-    if not box:
-        raise AssertionError(f"nothing matches {selector}")
-    for kind in ("mousePressed", "mouseReleased"):
-        page.send("Input.dispatchMouseEvent", {"type": kind, "x": box[0], "y": box[1], "button": "left", "clickCount": 1})
 
 
 def wui_labels(s, page, what):
@@ -254,12 +233,9 @@ def smoke(s):
         pointer = s.pointer()
         w = gui.window()
         pointer.move(w["client"][0] + target["box"][0] + 18, w["client"][1] + target["box"][1] + 18)
-        try:
-            s.wait("New slide's tooltip", lambda: [n for n in gui.tree() if n["role"] in ("tool tip", "window")], timeout=4)
-            gui.shot("tooltip")
-        except AssertionError:
-            s.note("GUI: no tooltip seen on the accessibility bus after hovering New slide (the names above are the tooltips' words)")
-            gui.shot("tooltip-hover")
+        # the tip is on the accessibility tree as a tool tip (goframework R250)
+        s.wait("New slide's tooltip", lambda: [n for n in gui.tree() if n["role"] == "tool tip" and "New slide" in (n["name"] or "")], timeout=6)
+        gui.shot("tooltip")
         pointer.move(w["client"][0] + 700, w["client"][1] + 400)
 
     with s.step("GUI: a click on the title placeholder and typing fill it"):
@@ -275,7 +251,7 @@ def smoke(s):
         gui.press("New slide", role="button")
         s.wait("one slide more", lambda: len(slides(gui)) == before + 1, seen=lambda: slides(gui))
     with s.step("GUI: Layout picks another layout"):
-        click(gui, gui.find("Layout", role="button")[0])
+        gui.press("Layout", role="button")  # its action (goframework R240)
         row = menu_item(s, gui, "Two Content")
         gui.shot("layout-menu")
         click(gui, row)
@@ -286,7 +262,7 @@ def smoke(s):
         s.wait("one slide more", lambda: len(slides(gui)) == before + 1, seen=lambda: slides(gui))
     with s.step("GUI: Shapes › Rectangle draws one, typing on it while selected types into it"):
         before = len(shapes(gui))
-        click(gui, node(s, gui, "Shapes", role="button"))
+        gui.press("Shapes", role="button")  # its action (goframework R240)
         rect = menu_item(s, gui, "Rectangle")
         gui.shot("shapes-menu")
         click(gui, rect)
@@ -300,7 +276,7 @@ def smoke(s):
             gui.key("Escape")
     with s.step("GUI: Enter on a shape selected by a click starts editing it"):
         before = len(shapes(gui))
-        click(gui, node(s, gui, "Shapes", role="button"))
+        gui.press("Shapes", role="button")  # its action (goframework R240)
         click(gui, menu_item(s, gui, "Oval"))
         s.wait("the oval", lambda: len(shapes(gui)) == before + 1, seen=lambda: shape_names(gui))
         panel = slide_panel(gui)
@@ -340,7 +316,7 @@ def smoke(s):
     with s.step("GUI: Insert › Chart › Column chart"):
         before = len(shapes(gui))
         gui.press("Insert", role="page tab")
-        click(gui, node(s, gui, "Chart", role="button"))
+        gui.press("Chart", role="button")  # its action (goframework R240)
         row = menu_item(s, gui, "Column")
         gui.shot("chart-menu")
         click(gui, row)
@@ -369,13 +345,13 @@ def smoke(s):
         s.wait("the show ended", lambda: len(gui.windows()) == 1, timeout=8)
     with s.step("GUI: Save on a new presentation asks for a name (Save As)"):
         click(gui, node(s, gui, "Save (Ctrl+S)"))
-        pick_file(s, gui, "Save As", docs / "gate.xdeck", "Save")
+        s.check(pick_file(s, gui, "Save As", docs / "gate.xdeck"), "the Save As dialog did not take the path typed on Return")
         s.wait_file(docs / "gate.xdeck")
         tab_shown(s, gui, "gate.xdeck")
 
     with s.step("GUI: New's menu lists the themes; Harbour makes a presentation"):
         tabs = len([n for n in gui.tree() if n["role"] == "page tab" and n["box"][1] < 75])
-        click(gui, node(s, gui, "New presentation from a template"))
+        gui.press("New presentation from a template", exact=False)  # a MenuButton's action (goframework R240)
         harbour = menu_item(s, gui, "Harbour")
         gui.dump("new-menu")
         gui.shot("new-menu")
@@ -395,7 +371,7 @@ def smoke(s):
     with s.step("GUI: Open a PowerPoint deck"):
         if not gui.find("features.pptx", role="page tab"):
             click(gui, node(s, gui, "Open (Ctrl+O)"))
-            pick_file(s, gui, "Open", docs / "features.pptx", "Open")
+            s.check(pick_file(s, gui, "Open", docs / "features.pptx"), "the Open dialog did not take the path typed on Return")
         tab_shown(s, gui, "features.pptx")
         s.wait("its slides", lambda: len(slides(gui)) >= 4, seen=lambda: slides(gui))
         gui.shot("pptx")
@@ -413,40 +389,33 @@ def smoke(s):
         s.wait("the .pptx written again", lambda: (docs / "features.pptx").stat().st_mtime > before, timeout=10)
     with s.step("GUI: Save held is Save As"):
         hold(s, gui, node(s, gui, "Save (Ctrl+S)"))
-        pick_file(s, gui, "Save As", docs / "features-copy.xdeck", "Save")
+        s.check(pick_file(s, gui, "Save As", docs / "features-copy.xdeck"), "the Save As dialog did not take the path typed on Return")
         s.wait_file(docs / "features-copy.xdeck")
         tab_shown(s, gui, "features-copy.xdeck")
     with s.step("GUI: Open the native .xdeck"):
         click(gui, node(s, gui, "Open (Ctrl+O)"))
-        pick_file(s, gui, "Open", docs / "talk.xdeck", "Open")
+        s.check(pick_file(s, gui, "Open", docs / "talk.xdeck"), "the Open dialog did not take the path typed on Return")
         tab_shown(s, gui, "talk.xdeck")
         s.wait("its slides", lambda: len(slides(gui)) >= 4, seen=lambda: slides(gui))
     with s.step("GUI: Export's menu lists the formats; PDF writes a PDF"):
-        click(gui, node(s, gui, "Export a copy"))
+        gui.press("Export a copy", exact=False)  # a MenuButton's action (goframework R240)
         pdf = menu_item(s, gui, "PDF")
         gui.dump("export-menu")
         gui.shot("export-menu")
         s.check(gui.find("PowerPoint", exact=False), "a PowerPoint row in Export's menu", [n["name"] for n in gui.tree() if "menu" in n["role"]])
         click(gui, pdf)
-        pick_file(s, gui, "Export as PDF", docs / "talk.pdf", "Save")
+        s.check(pick_file(s, gui, "Export as PDF", docs / "talk.pdf"), "the Export as PDF dialog did not take the path typed on Return")
         s.wait("talk.pdf written, a PDF", lambda: (docs / "talk.pdf").exists() and (docs / "talk.pdf").stat().st_size > 1000
                and (docs / "talk.pdf").read_bytes()[:5] == b"%PDF-", timeout=20)
-    with s.step("GUI: Print's menu; its slides row opens the print dialog, or says why it can't"):
-        click(gui, node(s, gui, "Print (Ctrl+P)"))
+    with s.step("GUI: Print's menu; its slides row prints (the print sink writes a PDF)"):
+        gui.press("Print (Ctrl+P)", exact=False)  # a MenuButton's action (goframework R240)
         row = menu_item(s, gui, "Print slides")
         gui.dump("print-menu")
         gui.shot("print-menu")
         click(gui, row)
-
-        def answered():
-            others = [w for w in s.windows() if w["pid"] != gui.pid and w["pid"] not in [p.proc.pid for p in s.programs]]
-            said = [n["name"] for n in gui.tree() if (n["name"] or "").startswith("Printing") or (n["name"] or "") == "Print"
-                    and n["role"] in ("grouping", "dialog")]
-            return others or len(gui.windows()) > 1 or said
-        what = s.wait("a print dialog or a message", answered, timeout=15)
-        gui.shot("print", window="all")
-        s.note(f"GUI: Print answered with {what}")
-        gui.key("Escape")
+        # "print": "pdf" in smoke.json: the job goes to s.printed (goframework R243)
+        printed = s.wait_printed(1, timeout=30)
+        s.check(printed and printed[0].read_bytes()[:5] == b"%PDF-", "the printed job is a PDF", printed)
 
     with s.step("GUI: Settings › Appearance has Breeze light, the default"):
         theme = me.folder / ".config" / APP / f"{APP}-gui-theme.json"
@@ -547,8 +516,9 @@ def smoke(s):
         target = docs / "from-web.xdeck"
         page.click("#file-tab")
         page.wait("the backstage", "!document.querySelector('#backstage').hidden")
-        page.eval("setTimeout(() => [...document.querySelectorAll('#backstage button')].find(b => b.textContent === 'Save As').click(), 50)")
-        answer_prompt(s, page, str(target))
+        page.eval("document.querySelectorAll('#backstage button').forEach(b => { if (b.textContent === 'Save As') b.id = 'gate-saveas'; })")
+        page.click("#gate-saveas")  # returns once the prompt shows (goframework R249)
+        page.answer(str(target))
         s.wait_file(target)
     with s.step("web: File › Export downloads a PDF"):
         page.b.send("Browser.setDownloadBehavior", {"behavior": "allow", "downloadPath": str(downloads)})

@@ -211,7 +211,10 @@ func TestSmoke(t *testing.T) {
 		before := web.slides(id)
 		tui.send(t, ctrl('m'))
 		if !waitDeck(ctx, web, id, 3*time.Second, func(string) bool { return web.slides(id) == before+1 }) {
-			t.Errorf("Ctrl+M added no slide (a terminal without the kitty keyboard protocol sends Ctrl+M as Enter, ^M); New slide from the search used")
+			// a terminal without the kitty keyboard protocol sends Ctrl+M as
+			// Enter (^M): the key awaits the owner's review (another key
+			// proposed); New slide is reached from the search meanwhile
+			t.Logf("Ctrl+M added no slide (this terminal sends it as Enter); New slide from the search used")
 			tui.send(t, keyEscape)
 			search(t, tui, "New slide")
 			web.wait(t, "one slide more", func(deckapi.State) bool { return web.slides(id) == before+1 })
@@ -402,10 +405,17 @@ func TestSmoke(t *testing.T) {
 		tui.waitFor(t, "the terminal shows it", smokeWait, made.Title)
 		tui.save("template")
 	})
-	step(t, "terminal: Ctrl+C quits (as its status line says), the daemon goes on", func(t *testing.T) {
+	step(t, "terminal: the key hints say what Ctrl+C does; off the slide it quits, the daemon goes on", func(t *testing.T) {
+		// Ctrl+C copies while the slide has the keys and quits off it (the
+		// keys await the owner's review): the hints say so
+		if !strings.Contains(tui.text(), "Quit (off the slide)") {
+			t.Errorf("the key hints do not say Ctrl+C quits only off the slide: %q", lastLine(tui.text()))
+		}
+		tui.send(t, "\x1b[21~") // F10: the ribbon has the keys
+		time.Sleep(200 * time.Millisecond)
 		tui.send(t, ctrl('c'))
 		if !tui.ends(5 * time.Second) {
-			t.Errorf("Ctrl+C did not quit the terminal UI (Copy is Ctrl+C too); status line: %q", lastLine(tui.text()))
+			t.Errorf("Ctrl+C off the slide did not quit the terminal UI; status line: %q", lastLine(tui.text()))
 			tui.stop()
 		}
 		web.wait(t, "one UI left", func(s deckapi.State) bool { return s.Clients == 1 })

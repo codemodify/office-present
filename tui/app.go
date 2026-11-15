@@ -90,7 +90,21 @@ func (thisRef *tuiApp) build() ui.Widget {
 	thisRef.shell = rtui.NewShell(a.Ribbon, body, thisRef.page)
 	thisRef.shell.OnPrefs = thisRef.prefsChanged
 	thisRef.shell.SetHeight(ui.Fill(1))
+	// closing File gives the keys back to the slide (the pre-try gate)
+	thisRef.shell.Focus = func() {
+		if d := thisRef.current; d != nil {
+			if d.sorter != nil {
+				d.sorter.Focus()
+			} else if d.view != nil {
+				d.view.Focus()
+			}
+		}
+	}
 	thisRef.shell.Install(thisRef.app)
+	// Ctrl+C copies while the slide has the keys (home.copy); it quits
+	// only off the slide (terminal-ui's app.quit): the key hints say so,
+	// the keys unchanged (the owner's key review)
+	thisRef.app.Retitle("app.quit", "Quit (off the slide)")
 	thisRef.root = ui.Column(thisRef.shell, widgets.NewKeyHints())
 	return thisRef.root
 }

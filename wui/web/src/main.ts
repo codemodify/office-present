@@ -528,7 +528,7 @@ function wireText(element: HTMLElement, place: () => Place, live: () => boolean)
 		const text = input.data ?? input.dataTransfer?.getData("text/plain") ?? "";
 		const send = (command: string, extra: Partial<EditInput> = {}) => {
 			event.preventDefault();
-			edit(command, extra, place());
+			edit(command, extra, place);
 		};
 		switch (input.inputType) {
 			case "insertCompositionText":
@@ -590,7 +590,7 @@ function wireText(element: HTMLElement, place: () => Place, live: () => boolean)
 	element.addEventListener("keydown", (event) => {
 		if (event.key === "Tab" && !event.ctrlKey && !event.altKey && !event.shiftKey) {
 			event.preventDefault();
-			edit(CommandTab, {}, place());
+			edit(CommandTab, {}, place);
 		}
 		if (event.key === "Escape" && element !== notesText) {
 			event.preventDefault();
@@ -619,10 +619,16 @@ function currentPlace(): Place {
 // edit sends a command at a place (the page's own by default), after the
 // commands before it, then draws the slide again where the daemon's editor
 // is now.
-function edit(command: string, extra: Partial<EditInput> = {}, at?: Place | null): void {
-	const place = at ?? currentPlace();
+// edit sends a command at a place: given, else the page's now; a
+// function is asked for it only when the command's turn comes, after the
+// edits before it were drawn and their caret placed, so keys typed faster
+// than the daemon answers go in order (the pre-try gate, 2026-11-15: after
+// Tab or Enter, the first character landed and the rest went in reversed
+// at the text's start).
+function edit(command: string, extra: Partial<EditInput> = {}, at?: Place | null | (() => Place)): void {
+	const fixed = typeof at === "function" ? null : at ?? currentPlace();
 	inflight++;
-	queue = queue.then(() => send(command, extra, place, true)).catch(failed).finally(() => {
+	queue = queue.then(() => send(command, extra, typeof at === "function" ? at() : fixed!, true)).catch(failed).finally(() => {
 		inflight--;
 	});
 }
@@ -931,7 +937,15 @@ document.addEventListener("keydown", (event) => {
 		// typing on a selected shape types into it, as PowerPoint does
 		event.preventDefault();
 		const i = selected[0];
-		edit(CommandType, { text: event.key }, { slide, shapes: [i], selection: { anchor: { c: "", at: 0 }, head: { c: "", at: 0 } } });
+		// once the first key has put the shape in editing, the next ones go
+		// at its caret (asked when each is sent)
+		edit(CommandType, { text: event.key }, () => {
+			if (editing && editing.shape === i) {
+				const shape = view?.shapes?.[i];
+				return { slide, shapes: [i], text: true, selection: selectionOf(editing.element) ?? endOf(shape?.text.c ?? "", shape?.text.blocks) };
+			}
+			return { slide, shapes: [i], selection: { anchor: { c: "", at: 0 }, head: { c: "", at: 0 } } };
+		});
 	}
 });
 

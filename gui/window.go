@@ -75,6 +75,20 @@ func (thisRef *guiApp) newDeckWindow(session deckapi.Session) (*deckWindow, erro
 	// are the title bar's buttons (titlebar.go); the TUI keeps its own.
 	app.Ribbon.Backstage = nil
 	rgui.StandIns(app.Registry, standInIcons, standInGlyphs)
+	// an inserted shape, chart, table or text box takes the typing at once:
+	// the keyboard goes back to the slide after the pick, wherever it was
+	// made (a ribbon menu kept it; the pre-try gate, 2026-11-15)
+	for _, c := range app.Registry.All() {
+		if id := c.ID; strings.HasPrefix(id, "shape.") || strings.HasPrefix(id, "chart.") || strings.HasPrefix(id, "table.") || id == "insert.textbox" {
+			run := c.Run
+			c.Run = func() {
+				run()
+				if w.view != nil && w.app.current == w {
+					w.window.RequestFocus(w.view)
+				}
+			}
+		}
+	}
 	w.ui = app
 	w.status = widgets.NewStatusBar("Opening…", "", "")
 	w.notice = widgets.NewLabel("")

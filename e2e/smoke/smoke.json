@@ -9,5 +9,6 @@
   "tests": [
     {"dir": ".", "go": "-race ./..."}
   ],
+  "print": "pdf",
   "vm": {"timeout": 900, "screen": [1366, 768]}
 }
