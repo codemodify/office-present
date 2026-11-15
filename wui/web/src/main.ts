@@ -954,15 +954,21 @@ document.addEventListener("keydown", (event) => {
 		// typing on a selected shape types into it, as PowerPoint does
 		event.preventDefault();
 		const i = selected[0];
-		// once the first key has put the shape in editing, the next ones go
-		// at its caret (asked when each is sent)
-		edit(CommandType, { text: event.key }, () => {
-			if (editing && editing.shape === i) {
-				const shape = view?.shapes?.[i];
-				return { slide, shapes: [i], text: true, selection: caretIn(i, editing.element) ?? endOf(shape?.text.c ?? "", shape?.text.blocks) };
-			}
-			return { slide, shapes: [i], selection: { anchor: { c: "", at: 0 }, head: { c: "", at: 0 } } };
-		});
+		const shape = view?.shapes?.[i];
+		if (shape && shape.text.c && !shape.chart && !shape.table) {
+			// editing begins here and now, as Enter begins it: the next keys
+			// go into the shape's editor in order (the pre-try gate,
+			// 2026-11-15: they raced the daemon's answer to the first and
+			// went in reversed, or were lost)
+			beginEditing(i);
+			edit(CommandType, { text: event.key }, () => {
+				const sh = view?.shapes?.[i];
+				const at = editing && editing.shape === i ? caretIn(i, editing.element) : null;
+				return { slide, shapes: [i], text: true, selection: at ?? endOf(sh?.text.c ?? "", sh?.text.blocks) };
+			});
+			return;
+		}
+		edit(CommandType, { text: event.key }, { slide, shapes: [i], selection: { anchor: { c: "", at: 0 }, head: { c: "", at: 0 } } });
 	}
 });
 
