@@ -307,6 +307,33 @@ to work first; the same smoke is the app's regression test.
     tooltip shows on hover in headless sway; New, Export and Print are
     MenuButtons with no accessible action (pressed by the pointer here).
 
+- **Gate fixes (2026-11-15/16; 2d89313, office-shared bb850ab, 5ffb494):**
+  GUI: an inserted shape, chart, table or text box takes the typing at
+  once (the ribbon leaves the keyboard on the slide, R251); a chart is on
+  the accessibility bus as an image with its type, title and data; the
+  first window 1200x700. Page: keys typed into a shape faster than the
+  daemon answers go in order (the place is taken when each edit's turn
+  comes). TUI (office-shared bb850ab): Ctrl+Z undoes (Install takes it from
+  terminal-ui's app.suspend, as office-calculator); File's page is made
+  anew as it opens; a click on File's list opens the page (the heading
+  goes back); closing File gives the keys back to the canvas
+  (Shell.Focus). The key hints say "^C Quit (off the slide)".
+  e2e/smoke adopts R240, R242, R243, R249, R250.
+- **Then (2026-11-16):** the page's typing needed three more turns
+  (a9eba6c, 61676f9, 876aa60): typing on a selected shape now begins
+  editing at once as Enter does, and keys typed faster than the daemon's
+  answers go at a caret predicted past the keys still in flight (ahead),
+  not the DOM's, which stays put until an answer is drawn. e2e/smoke: a
+  chart is an image among the slide's shapes (its accessible role now).
+- **Verdict after the fixes (2026-11-16):** PASS (tests in the full gate's
+  run 1; VM every step ok in run 4, the web's "Gate deckWeb words" typed
+  in order: the scratchpad's gate/r2/run4).
+- **Keys for the owner's review:** Ctrl+C is Copy on the slide and Quit off
+  it (proposed: Ctrl+Q, as office-sheets); Ctrl+M (New slide) arrives as
+  Enter in terminals without the kitty keyboard protocol: proposed
+  Ctrl+Alt+M in the TUI (New slide is in the search meanwhile; the smoke
+  logs it).
+
 ## Where it stands
 - Commits (dev, local, not pushed): 0c10fd5 the daemon (API, formats,
   edits, service, mirror, templates, convert, shows, e2e, fuzz); 6f09eca
