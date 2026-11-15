@@ -116,6 +116,52 @@ Sizes, stripped, CGO_ENABLED=0, linux/amd64: office-presentd 27.6 MB
 32.0 MB, -tui 17.6 MB (Noto only), -wui 8.9 MB. Start time and memory:
 not measured yet (in progress).
 
+## The owner's round of 2026-11-15 (GUI only, as office-documents')
+Commits: ec10108 here; office-shared a5d1d80 and 42a5b24 (ui/titlebar,
+ui/look/light, titlebar.ShowSettings, Print as a menu); desktop-ui-widgets
+2922fc4 (Button.OnHold). The TUI and the page are unchanged.
+- **Light by default**: Breeze light (breeze6) until Settings ›
+  Appearance picks (R218 owntheme;
+  `~/.config/office-present/office-present-gui-theme.json`); look.json
+  never written; the window-menu button hidden.
+- **The "This is the simple view…" note is gone** (GUI).
+- **Title bar** (desktop-ui's own frame, a bar per tab): New, Open, Save
+  (click; held: Save As), Export, Print, Settings; the window title; the
+  Advanced switch at the far end (the ribbon's box gone).
+- **Where the File backstage went**: Home/New → New's menu (Blank
+  presentation and the six themes); the open decks list → the tabs and
+  View > Switch Windows; Open → Open; Info → dropped (title and tab, path
+  in the tab's tip, the slide count and format in the status bar,
+  compatibility in its bar); Save → Save; Save As → Save held, F12;
+  Export → Export's menu (PDF, handouts 3 a page, notes pages, every slide
+  as a picture, then .xdeck, .pptx, .odp); Print → Print's menu (slides,
+  handouts, notes pages: the page's three buttons); Close → the tab's ×,
+  Ctrl+W; Options → Settings (General: Advanced, the classic menu bar, the
+  presenter view; Appearance). Gone: Alt then F (the File key tip) and the
+  backstage's own tips, and the classic menu bar's File menu (that bar is
+  off by default). The other ribbon tabs and menus stay.
+- **Keys**: none added or changed.
+- **Tests**: gui TestTitleBar, TestSettings, TestThemeFile;
+  TestLaunchTypeUndo no longer shoots the backstage; go test -race of every
+  package; vet on linux, windows, darwin, freebsd; footprint GUI 23.68 MB
+  (+557 kB, Breeze), recorded.
+- **desk VM round** (2026-11-15, under desk's lock, started and stopped;
+  the coordinating scratchpad's odtb/round6-8.sh, shots in odtb/shots):
+  X11 (Xvfb) with desktop-ui's own frame, look.json dark and no file of
+  the app's: the window in Breeze light; a dark own pick also tried
+  (Classic 95 Light pick: drawn). Seen: New's and Export's menus, Print,
+  Settings (General and Appearance), Save clicked on the opened file
+  (toast "Saved …", the dot gone) and Save held 1.2 s (Save As). Seen, not
+  ours: the title bar's buttons came out small in that build, as the
+  workspace's desktop-ui and desktop-ui-widgets held another agent's
+  uncommitted change to caption-sized title-bar buttons (left alone).
+  Not seen: tooltips (none show on Xvfb; the tips are checked in the
+  tests).
+- **Questions**: Print as a menu of three (the owner said "Print"): keep,
+  or a button for slides only (handouts and notes pages then only in
+  Export)? The quick access row stays (Save there too). Toolbar icons were
+  not asked for here (documents' IconsOnly is one line away).
+
 ## The 2026-11-13 office round (suite queue items 0 and 1)
 Local commits (dev, not pushed), each green (vet on six systems, -race
 package by package, e2e):
