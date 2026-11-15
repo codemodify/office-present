@@ -150,7 +150,8 @@ def shapes(gui):
     panel = next((n for n in tree if n["role"] == "panel" and n["name"] == "Slide"), None)
     if panel is None:
         return []
-    return [n for n in tree if n["role"] == "grouping" and inside(n, panel["box"]) and "showing" in n["states"]]
+    # a chart is an image with its type, title and data (the gate's fix of 2026-11-15)
+    return [n for n in tree if n["role"] in ("grouping", "image") and inside(n, panel["box"]) and "showing" in n["states"]]
 
 
 def shape_names(gui):

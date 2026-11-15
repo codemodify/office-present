@@ -50,6 +50,18 @@ function touch(): void {
 	moved = true;
 	touched++;
 }
+
+// typedAt is the caret the daemon put after the last edit typed into a
+// shape being edited: the next key goes there, whatever the DOM's caret
+// still says while the drawing catches up (the pre-try gate, 2026-11-15:
+// keys typed faster than the answers went in at a stale caret, reversed).
+// A move of the person's (a click, an arrow) forgets it.
+let typedAt: { shape: number; selection: NonNullable<Place["selection"]> } | null = null;
+
+function caretIn(i: number, element: HTMLElement): NonNullable<Place["selection"]> | null {
+	if (typedAt && typedAt.shape === i) return typedAt.selection;
+	return selectionOf(element);
+}
 let tab = "home";
 let backstagePage = "home";
 const dismissedCompat = new Set<string>();
@@ -438,6 +450,7 @@ function pressShape(event: MouseEvent, i: number, element: HTMLElement, scale: n
 // --- editing text ------------------------------------------------------------------------
 
 function beginEditing(i: number): void {
+	typedAt = null;
 	const shape = view?.shapes?.[i];
 	if (shape?.chart || shape?.table) {
 		// a table's cells and a chart's data are edited in a dialog
@@ -461,6 +474,7 @@ function beginEditing(i: number): void {
 }
 
 function stopEditing(): void {
+	typedAt = null;
 	if (!editing) return;
 	editing = null;
 	touch();
@@ -482,7 +496,7 @@ function editorElement(shape: Shape, scale: number): HTMLElement {
 	render(element, shape.text.c ?? "", shape.text.blocks);
 	if (at) placeSelection(element, at);
 	const i = editing!.shape;
-	wireText(element, () => ({ slide, shapes: [i], text: true, selection: selectionOf(element) ?? endOf(shape.text.c ?? "", shape.text.blocks) }),
+	wireText(element, () => ({ slide, shapes: [i], text: true, selection: caretIn(i, element) ?? endOf(shape.text.c ?? "", shape.text.blocks) }),
 		() => editing?.element === element);
 	return element;
 }
@@ -588,6 +602,7 @@ function wireText(element: HTMLElement, place: () => Place, live: () => boolean)
 	});
 	element.addEventListener("drop", (event) => event.preventDefault());
 	element.addEventListener("keydown", (event) => {
+		if (event.key.startsWith("Arrow") || event.key === "Home" || event.key === "End" || event.key === "PageUp" || event.key === "PageDown") typedAt = null;
 		if (event.key === "Tab" && !event.ctrlKey && !event.altKey && !event.shiftKey) {
 			event.preventDefault();
 			edit(CommandTab, {}, place);
@@ -599,6 +614,7 @@ function wireText(element: HTMLElement, place: () => Place, live: () => boolean)
 		}
 	});
 	element.addEventListener("mouseup", () => {
+		typedAt = null;
 		touch();
 	});
 }
@@ -663,6 +679,7 @@ async function send(command: string, extra: Partial<EditInput>, place: Place, re
 		if (editing && (view.shapes?.[editing.shape]?.table || view.shapes?.[editing.shape]?.chart)) editing = null;
 		await renderStage();
 		if (editing && touched === mark) placeSelection(editing.element, result.place.selection);
+		typedAt = editing && result.place.text && place.text && editing.shape === place.shapes?.[0] ? { shape: editing.shape, selection: result.place.selection } : null;
 		if (touched === mark && (wasNotes || result.place.notes)) {
 			notesText.focus();
 			render(notesText, view.notes.c ?? "", view.notes.blocks);
@@ -942,7 +959,7 @@ document.addEventListener("keydown", (event) => {
 		edit(CommandType, { text: event.key }, () => {
 			if (editing && editing.shape === i) {
 				const shape = view?.shapes?.[i];
-				return { slide, shapes: [i], text: true, selection: selectionOf(editing.element) ?? endOf(shape?.text.c ?? "", shape?.text.blocks) };
+				return { slide, shapes: [i], text: true, selection: caretIn(i, editing.element) ?? endOf(shape?.text.c ?? "", shape?.text.blocks) };
 			}
 			return { slide, shapes: [i], selection: { anchor: { c: "", at: 0 }, head: { c: "", at: 0 } } };
 		});
