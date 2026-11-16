@@ -664,5 +664,8 @@ def smoke(s):
             except Exception:  # it ended while its tree was read: closed
                 return not gui.alive()
         s.wait("asked, or closed", asked_or_closed, timeout=8)
-        if gui.alive():
-            gui.shot("close-asks", window="all")
+        try:
+            if gui.alive():
+                gui.shot("close-asks", window="all")
+        except Exception:  # it closed as the picture was taken (nothing unsaved)
+            s.check(not gui.alive(), "the close picture failed with the window still there")
