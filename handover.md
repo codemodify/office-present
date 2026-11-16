@@ -807,3 +807,10 @@ a span in the header; an empty cell no value; plain decimals). Limits
   pointer (office-shared 4a73f14). There is no slide zoom, so the "scroll
   the zoomed slide first" case doesn't arise. TestSlideWheel and a gate
   step with the real wheel (de4e2c5).
+- **Ribbon tab titles cut (2026-11-15):** fixed in office-shared (060dff6);
+  TestRibbonTabsFit starts the window at 1x to 2x in breeze6, fluent and
+  adwaita (gui/tabs_test.go: testScale, testPack); the gate checks the
+  titles whole and the boxes no narrower than the words (the VM runs at
+  1x, where the old code fit too: the headless test is the proof).
+- **Gate after the tab fix (2026-11-16):** PASS (tests, build, VM; scratchpad gate/r2/tabs).
+- **Present's gate after the slide wheel (2026-11-16):** PASS (gate/r2/wheel2; the first try, wheel, caught one notch turning two slides, fixed in 50e1a01).
