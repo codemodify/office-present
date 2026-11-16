@@ -16,7 +16,7 @@ var standInIcons = map[string]style.ToolIcon{
 	"home.section":          style.IconTag,        // a section
 	"arrange.front":         style.IconArrowUp,    // bring to front
 	"arrange.back":          style.IconArrowDown,  // send to back
-	"format.fill":           style.IconHighlight,  // shape fill
+	"format.fill":           style.IconFill,       // shape fill (R281)
 	"format.outline":        style.IconPen,        // shape outline
 	"format.weight":         style.IconRows,       // outline weight
 	"insert.link":           style.IconAttach,     // a link (its stem draws only in file sets)
