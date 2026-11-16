@@ -770,3 +770,4 @@ a span in the header; an empty cell no value; plain decimals). Limits
   logs it and uses Alt+M). The GUI keeps Ctrl+M.
 - The hidden quick access key tips (Alt then 1, 2, 3, 4: Save, Undo, Redo,
   Present) are gone.
+- **The full gate after the keys (2026-11-16):** PASS (tests, build and VM; the scratchpad's gate/r2/keys1).
