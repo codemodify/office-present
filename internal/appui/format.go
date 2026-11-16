@@ -94,6 +94,28 @@ func (thisRef *App) formatCommands(ready func() bool, editor func() *slideedit.E
 		}
 		return nil
 	}}
+	// the shape's fill and outline colours over their marks' bars, as the
+	// font colour's (R282: IconFill, IconShapeOutline)
+	shapeColour := func(value func(*slideedit.Editor) string) func() color.Color {
+		return func() color.Color {
+			if !ready() {
+				return nil
+			}
+			e := editor()
+			if e == nil || !e.CanFormatShapes() {
+				return nil
+			}
+			if c, ok := docedit.RGBA(e.Styles.Expand(value(e))); ok {
+				return c
+			}
+			return nil
+		}
+	}
+	thisRef.swatches["format.fill"] = shapeColour(func(e *slideedit.Editor) string { return e.ShapeFill() })
+	thisRef.swatches["format.outline"] = shapeColour(func(e *slideedit.Editor) string {
+		_, _, c := slideedit.OutlineParts(e.ShapeOutline())
+		return c
+	})
 }
 
 // fontBoxes are Home's font and size boxes (none without the daemon's
