@@ -772,3 +772,33 @@ a span in the header; an empty cell no value; plain decimals). Limits
   Present) are gone.
 - **The full gate after the keys (2026-11-16):** PASS (tests, build and VM; the scratchpad's gate/r2/keys1).
 - **The full gate after the Alt+M tweak (2026-11-16):** PASS (the scratchpad's gate/r2/altm).
+
+## Round 3 (the owner, 2026-11-15)
+- **Duplicate, then click the duplicate: error toast** ("the slide's text
+  must be one slide of the same id"). Root cause: a thumbnail click (or
+  Page Down in the TUI) shows another slide, whose layout says the content
+  changed; the GUI and TUI then sent the newly shown slide's text as the
+  slide the event started on. `edits.SlideMade` sends the started-on
+  slide's text, only when it changed (eb67a29). office-shared's Duplicate
+  also makes fresh ids on the parsed slide (866cbb0). The page sends only
+  commands, no slide text, so it never had the bug. Tests: GUI and TUI
+  TestDuplicateThenEdit (the GUI one saves and reopens); both fail before.
+- **Errors:** plain words in GUI, TUI and page (office-shared ui/problem,
+  src/plain.ts 19e0d67); the GUI logs the whole error on stderr.
+- **Wheel:** the slide sorter's was inverted, fixed (TestSorterWheel). The
+  slide canvas has no wheel handler (its thumbnail rail does not scroll by
+  the wheel: a next step if decks get long).
+- **Title bar:** right-aligned, Advanced an icon toggle (office-shared).
+  The opening zoom: the slide already fits the canvas; unchanged.
+- **Gate (02ecf82):** the title bar's order, Duplicate then the thumbnails
+  and typing on the duplicate with no error, the real wheel over the
+  sorter (pictures compared).
+- **No window menu button (the owner, 2026-11-15):** main.go pins
+  `Application.SetHideWindowMenu(true)` before the first window; it covers
+  every frame desktop-ui draws, dialogs included (Settings, Print, the
+  file dialogs). The gate checks no "Window Menu" button in the main
+  window, Settings, the file dialogs.
+- The gate's close step raced (the window closing with nothing unsaved
+  while its tree was read: "gui ended"); its wait now takes that as closed
+  (ca75f38).
+- **Gates (2026-11-16):** round3 failed only the close step's race (VM otherwise all ok, the new steps included); round3b failed once on "a click on Save writes the PowerPoint deck" (" sa" of " saved" lost, no error in any log; that step passed in round3 and round3c: a typing flake, watch it); round3c (build and VM) PASS. The RTL round's re-gate is covered.
