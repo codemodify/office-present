@@ -815,3 +815,5 @@ a span in the header; an empty cell no value; plain decimals). Limits
 - **Gate after the tab fix (2026-11-16):** PASS (tests, build, VM; scratchpad gate/r2/tabs).
 - **Present's gate after the slide wheel (2026-11-16):** PASS (gate/r2/wheel2; the first try, wheel, caught one notch turning two slides, fixed in 50e1a01).
 - **R277 (2026-11-16):** a notch is exactly 1 now; the slide wheel counts notches (office-shared a7a9825), the sorter scrolls 60 px a notch (tested, gate 120 px for two). Gate r277: PASS.
+- **R281 (2026-11-16):** the ribbon's marks in the look's colours (office-shared 650eba1); shape fill is IconFill (62862eb).
+  Gates (2026-11-16): r281 PASS (documents: a load flake in TestHeaderFooterInPlace's double click under the gate's race run, 5/5 alone, its tests step re-run PASS in r281b).
