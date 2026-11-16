@@ -4,7 +4,9 @@ desktop UI in a real window, the terminal UI in a real terminal, the web
 UI in Chromium, one set of decks for all of them, as a person uses them
 in a first session: the title bar (New's themes, Open, Save and its hold,
 Export's formats, Print's menu, Settings and Appearance, Undo, Redo,
-From Beginning, Search, Advanced), the icon-only ribbon's names, slides
+From Beginning, Search, Advanced and Settings, right-aligned in that
+order), a duplicated slide clicked and typed on, the real wheel scrolling
+the slide sorter the right way, the icon-only ribbon's names, slides
 (new, layout, duplicate), shapes (one drawn, typed on while selected,
 Enter starting its editing), a chart, the show (F5 and From Beginning);
 the terminal UI's and the page's opening, editing, saving, exporting and
@@ -139,6 +141,69 @@ def button_in(s, gui, name, grouping):
     return s.wait(f"{grouping}'s {name!r}", found, timeout=8)
 
 
+# the title bar's buttons from the left, all at the right before the
+# caption's (the owner, 2026-11-15)
+TITLE_BAR = ("New presentation from a template", "Open", "Save (Ctrl+S); hold to save as", "Export", "Print",
+             "Undo", "Redo", "From Beginning", "Search commands", "Advanced", "Settings")
+
+
+def title_bar_order(s, gui, names):
+    """The title bar's buttons in the order named, all in its right part."""
+    found = []
+    for prefix in names:
+        hits = [n for n in gui.tree() if (n["name"] or "").startswith(prefix) and n["box"][1] < 40 and "showing" in n["states"]]
+        s.check(hits, "not in the title bar", prefix)
+        found.append((prefix, hits[0]["box"][0]))
+    xs = [x for _, x in found]
+    s.check(xs == sorted(xs), "the title bar's buttons out of order", found)
+    width = gui.window()["client"][2]
+    s.check(xs[0] > width * 0.4, f"the title bar's buttons are not at the right ({width} wide)", found)
+
+
+def errors_shown(gui):
+    """Words of an error the window shows: a toast's, Go names or the
+    edit refused (the owner, 2026-11-15)."""
+    return [n["name"] for n in gui.tree() if any(w in (n["name"] or "") for w in ("same id", "github.com", "Couldn't"))]
+
+
+def rows_moved(before, after):
+    """How far a picture's content moved up between two pictures of one
+    place (positive: up, as a scroll down moves it), by the rows that are
+    not one flat colour matching best."""
+    w = before.width
+    row = lambda f, y: bytes(f.rgba[y * w * 4:(y + 1) * w * 4])
+    a = [row(before, y) for y in range(before.height)]
+    b = [row(after, y) for y in range(after.height)]
+    flat = lambda r: r == r[:4] * (len(r) // 4)
+    best, moved = 0, 0
+    for dy in range(-before.height // 2, before.height // 2):
+        hits = sum(1 for y in range(len(b)) if 0 <= y + dy < len(a) and not flat(b[y]) and b[y] == a[y + dy])
+        if hits > best:
+            best, moved = hits, dy
+    return moved, best
+
+
+def region(s, gui, n):
+    """A picture of an object's box, on the screen."""
+    w = gui.window()
+    cx, cy = w["client"][:2]
+    x, y, bw, bh = n["box"]
+    return s.session.shot().crop(cx + x, cy + y, cx + x + bw, cy + y + bh)
+
+
+def wheel_over(s, gui, n, notches):
+    """The real wheel, the pointer over an object."""
+    w = gui.window()
+    s.session.msg(f"[con_id={w['id']}] focus")
+    x, y, bw, bh = n["box"]
+    cx, cy = w["client"][:2]
+    pointer = s.pointer()
+    pointer.move(cx + x + bw // 2, cy + y + bh // 2)
+    time.sleep(0.2)
+    pointer.wheel(notches)
+    time.sleep(0.6)
+
+
 def slide_panel(gui):
     return next((n for n in gui.tree() if n["role"] == "panel" and n["name"] == "Slide"), None)
 
@@ -217,13 +282,10 @@ def smoke(s):
             gui.shot("main")
         finally:
             fits_or_resize(s, gui)
-    with s.step("GUI: the title bar's buttons, each named"):
-        missing = []
-        for prefix in ("New presentation from a template", "Open", "Save (Ctrl+S); hold to save as", "Export", "Print", "Settings",
-                       "Undo", "Redo", "From Beginning", "Search commands", "Advanced"):
-            if not [n for n in gui.tree() if (n["name"] or "").startswith(prefix) and n["box"][1] < 40]:
-                missing.append(prefix)
-        s.check(not missing, "not in the title bar", missing)
+    with s.step("GUI: the title bar's buttons, each named, at the right in their order"):
+        title_bar_order(s, gui, TITLE_BAR)
+        advanced = node(s, gui, "Advanced", role="toggle button")
+        s.check(advanced["name"] == "Advanced", "Advanced's accessible name", advanced["name"])
     with s.step("GUI: the icon-only ribbon's buttons each have a name (their tooltip)"):
         ribbon = node(s, gui, "Ribbon", role="tool bar")
         rx, ry, rw, rh = ribbon["box"]
@@ -261,6 +323,30 @@ def smoke(s):
         before = len(slides(gui))
         gui.press("Duplicate slide", role="button")
         s.wait("one slide more", lambda: len(slides(gui)) == before + 1, seen=lambda: slides(gui))
+    with s.step("GUI: the duplicate, clicked and typed on, takes the typing (no error)"):
+        # its original's thumbnail, then the duplicate's: going between them
+        # sent the shown slide as the one left (the owner, 2026-11-15)
+        thumbs = [n for n in gui.tree() if n["role"] == "list item" and n["name"].startswith("Slide ")]
+        dup = len(thumbs)
+        click(gui, thumbs[dup - 2])
+        time.sleep(0.4)
+        click(gui, [n for n in gui.tree() if n["role"] == "list item" and n["name"].startswith(f"Slide {dup}")][0])
+        time.sleep(0.4)
+        title = node(s, gui, "title placeholder", role="grouping")
+        click(gui, title)
+        time.sleep(0.3)
+        gui.type("Copied")
+        try:
+            s.wait("the duplicate's title typed", lambda: any("Copied" in n for n in shape_names(gui)), timeout=6,
+                   seen=lambda: shape_names(gui))
+            time.sleep(0.8)
+            s.check(not errors_shown(gui), "an error shown", errors_shown(gui))
+            s.wait("the thumbnail named by its new title", lambda: [t for t in slides(gui) if t.startswith(f"Slide {dup}") and "Copied" in t],
+                   timeout=6, seen=lambda: slides(gui))
+        finally:
+            gui.shot("duplicate-typed")
+            gui.key("Escape")
+            gui.key("Escape")
     with s.step("GUI: Shapes › Rectangle draws one, typing on it while selected types into it"):
         before = len(shapes(gui))
         gui.press("Shapes", role="button")  # its action (goframework R240)
@@ -375,6 +461,23 @@ def smoke(s):
             s.check(pick_file(s, gui, "Open", docs / "features.pptx"), "the Open dialog did not take the path typed on Return")
         tab_shown(s, gui, "features.pptx")
         s.wait("its slides", lambda: len(slides(gui)) >= 4, seen=lambda: slides(gui))
+    with s.step("GUI: the wheel down scrolls the slide sorter down, up back up (a real wheel)"):
+        gui.press("View", role="page tab")
+        gui.press("Slide Sorter", role="toggle button", exact=False)
+        sorter = node(s, gui, "Slide sorter", role="list")
+        before = region(s, gui, sorter)
+        wheel_over(s, gui, sorter, 2)
+        down = region(s, gui, sorter)
+        moved, rows = rows_moved(before, down)
+        s.check(moved > 0, "the wheel down did not move the slides up (scroll down)", (moved, rows))
+        wheel_over(s, gui, sorter, -2)
+        back, rows = rows_moved(down, region(s, gui, sorter))
+        s.check(back < 0, "the wheel up did not scroll back up", (back, rows))
+        s.note(f"GUI: two wheel notches scroll the sorter {moved} pixels")
+        gui.shot("sorter")
+        gui.press("Normal", role="toggle button", exact=False)
+        s.wait("the Normal view", lambda: slide_panel(gui), timeout=6)
+        gui.press("Home", role="page tab")
         gui.shot("pptx")
     with s.step("GUI: a click on Save writes the PowerPoint deck in its own format"):
         before = (docs / "features.pptx").stat().st_mtime
