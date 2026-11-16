@@ -819,3 +819,5 @@ a span in the header; an empty cell no value; plain decimals). Limits
   Gates (2026-11-16): r281 PASS (documents: a load flake in TestHeaderFooterInPlace's double click under the gate's race run, 5/5 alone, its tests step re-run PASS in r281b).
 - **R282 (2026-11-16, 5e23799):** duplicate, the four arrange orders, link, table rows/columns and delete row, presenter view, hide slide and switch windows take the framework's marks.
   Gate r282 (2026-11-16): PASS.
+- **desktop-ui cfd1684 (2026-11-16, 88cb537):** the last stand-ins gone (the slide sizes keep their glyphs); Shape Fill and Shape Outline show the selected shape's colours on their bars.
+  Gate cfd1684 (2026-11-16): PASS.
