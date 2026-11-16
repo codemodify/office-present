@@ -15,6 +15,7 @@
 // big buttons, a remote control; both follow the daemon's show.
 
 import { connect, NotConnectedError, RemoteError, type Status } from "app-client-typescript";
+import { plain } from "./plain.ts";
 import {
 	CommandAnimate, CommandBackspace, CommandCut, CommandDelete, CommandEnter, CommandGeometry, CommandLayout, CommandLineBreak, CommandLink,
 	CommandChart, CommandChartData, CommandMoveSlide, CommandNewSlide, CommandNudge, CommandPaste, CommandPasteShapes, CommandPasteSlides, CommandPicture, CommandSection, CommandShape, CommandShapes, CommandSize,
@@ -108,7 +109,7 @@ function start(): void {
 				void showState(next);
 			},
 		}),
-	}).catch((error) => toast(String(error)));
+	}).catch((error) => toast(plain(message(error), "the presentation", "edit the slide")));
 }
 
 // route reads the page's place from its address: #<session> edits it,
@@ -154,7 +155,7 @@ async function daemonStatus(): Promise<void> {
 }
 
 function failed(error: unknown): void {
-	toast(error instanceof NotConnectedError ? "not connected to the daemon" : message(error));
+	toast(error instanceof NotConnectedError ? "not connected to the daemon" : plain(message(error), "the presentation", "edit the slide"));
 }
 
 function message(error: unknown): string {
