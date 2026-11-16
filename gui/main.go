@@ -32,6 +32,7 @@ import (
 	// every framework theme in Settings › Appearance (the owner,
 	// 2026-11-15); Breeze light stays the default
 	_ "goframework.io/desktop-ui-themes-all"
+	"goframework.io/desktop-ui/style"
 	"goframework.io/terminal"
 	disk "goframework.io/vfs-source-disk"
 )
@@ -97,7 +98,7 @@ func run(given *flags, files []string) error {
 	// Appearance (the owner, 2026-11-15), kept in a file of this program's
 	// own (goframework R218); look.json is never written.
 	themeFile := ThemeFile()
-	application := ui.New(ui.Options{Headless: given.Headless, AppID: "net.codemodify.office-present", Theme: light.StartTheme(themeFile), WatchLook: true})
+	application := ui.New(ui.Options{Headless: given.Headless, AppID: "net.codemodify.office-present", Theme: light.StartThemeAs(themeFile, style.AccentSlides), WatchLook: true})
 	// no window-menu button in the caption desktop-ui draws (the owner's,
 	// as in comms-chat-lan and office-documents)
 	application.SetHideWindowMenu(true)
