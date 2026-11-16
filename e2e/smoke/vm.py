@@ -5,8 +5,8 @@ UI in Chromium, one set of decks for all of them, as a person uses them
 in a first session: the title bar (New's themes, Open, Save and its hold,
 Export's formats, Print's menu, Settings and Appearance, Undo, Redo,
 From Beginning, Search, Advanced and Settings, right-aligned in that
-order), a duplicated slide clicked and typed on, the real wheel scrolling
-the slide sorter the right way, the icon-only ribbon's names, slides
+order), a duplicated slide clicked and typed on, the real wheel turning
+the slides and scrolling the slide sorter the right way, the icon-only ribbon's names, slides
 (new, layout, duplicate), shapes (one drawn, typed on while selected,
 Enter starting its editing), a chart, the show (F5 and From Beginning);
 the terminal UI's and the page's opening, editing, saving, exporting and
@@ -470,6 +470,20 @@ def smoke(s):
             s.check(pick_file(s, gui, "Open", docs / "features.pptx"), "the Open dialog did not take the path typed on Return")
         tab_shown(s, gui, "features.pptx")
         s.wait("its slides", lambda: len(slides(gui)) >= 4, seen=lambda: slides(gui))
+    with s.step("GUI: the wheel over the slide shows the next slide, up the previous (a real wheel)"):
+        def shown():
+            for name in status(gui):
+                if name.startswith("Slide ") and " of " in name:
+                    return int(name.split()[1])
+            return 0
+        click(gui, [n for n in gui.tree() if n["role"] == "list item" and n["name"].startswith("Slide 1")][0])
+        s.wait("slide 1 shown", lambda: shown() == 1, timeout=5, seen=lambda: status(gui))
+        panel = slide_panel(gui)
+        wheel_over(s, gui, panel, 1)
+        s.wait("slide 2 shown", lambda: shown() == 2, timeout=5, seen=lambda: status(gui))
+        gui.shot("slide-wheel")
+        wheel_over(s, gui, panel, -1)
+        s.wait("slide 1 again", lambda: shown() == 1, timeout=5, seen=lambda: status(gui))
     with s.step("GUI: the wheel down scrolls the slide sorter down, up back up (a real wheel)"):
         gui.press("View", role="page tab")
         gui.press("Slide Sorter", role="toggle button", exact=False)

@@ -10,6 +10,7 @@ import (
 	"github.com/codemodify/office-present/internal/formats"
 	"github.com/codemodify/office-shared/ui/commands"
 	"goframework.io/desktop-ui/platform"
+	"goframework.io/desktop-ui/widget"
 	paint2d "goframework.io/graphics-paint2d"
 )
 
@@ -85,4 +86,25 @@ func TestDuplicateThenEdit(t *testing.T) {
 		slides[0].Title() != "First" || slides[1].Title() != "First copy" || !strings.Contains(string(d.Deck.Canonical())[strings.Index(string(d.Deck.Canonical()), "{#"+slides[1].ID()):], "Body") {
 		t.Fatalf("reopened:\n%s", d.Deck.Canonical())
 	}
+}
+
+// TestSlideWheel: a wheel event over the slide, as the window gets one,
+// shows the next slide, the wheel up the previous (the owner, 2026-11-15).
+func TestSlideWheel(t *testing.T) {
+	application, app, _ := start(t)
+	w := app.order[0]
+	e := w.mirror.Editor
+	if err := w.ui.Registry.Run("home.newslide", commands.ViaButton); err != nil {
+		t.Fatal(err)
+	}
+	wait(t, application, "two slides", func() bool { return e.Count() == 2 && !w.mirror.Syncing() })
+	e.Go(0)
+	application.PumpOnce()
+	r := w.view.ShapeRect(0)
+	p := widget.ToWindow(w.view, paint2d.XYWH((r.Min.X+r.Max.X)/2, r.Max.Y+20, 0, 0)).Min
+	w.window.Inject(platform.Event{Kind: platform.EventMouseMove, Pos: p})
+	w.window.Inject(platform.Event{Kind: platform.EventScroll, Pos: p, Scroll: paint2d.Pt(0, 1)})
+	wait(t, application, "the next slide", func() bool { return e.Index() == 1 })
+	w.window.Inject(platform.Event{Kind: platform.EventScroll, Pos: p, Scroll: paint2d.Pt(0, -1)})
+	wait(t, application, "the previous slide", func() bool { return e.Index() == 0 })
 }
