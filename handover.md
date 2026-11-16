@@ -821,3 +821,7 @@ a span in the header; an empty cell no value; plain decimals). Limits
   Gate r282 (2026-11-16): PASS.
 - **desktop-ui cfd1684 (2026-11-16, 88cb537):** the last stand-ins gone (the slide sizes keep their glyphs); Shape Fill and Shape Outline show the selected shape's colours on their bars.
   Gate cfd1684 (2026-11-16): PASS.
+
+## 2026-11-16: Office XP is the default look (goframework R290)
+- The owner found the office apps' look unimpressive and chose Office XP (2001), with an original full-colour icon set used only with it. goframework's new pack `officexp` (desktop-ui-themes-officexp 564cfd3, Luna's controls and caption with Office XP's command bars, menus, tabs, combos and icons) is the light default: office-shared ui/look/light `LightPack` (fc1381f) for documents, sheets and present; the calculator's `lightPack` (1908e33). A theme the person picked in Settings › Appearance still wins. The ribbon reads as a menu bar over a docked command bar; its File button stays the accent fill (drawn here, not by the look).
+- The smoke drivers expect Office XP in Settings › Appearance; the four pre-try gates pass (2026-11-16).
