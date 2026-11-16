@@ -250,8 +250,8 @@ func TestSorterWheel(t *testing.T) {
 	}
 	wait(t, application, "the sorter", func() bool { return w.sorter != nil })
 	w.sorter.MouseWheel(widget.MouseEvent{Scroll: paint2d.Pt(0, 2)})
-	if w.sorter.scroll <= 0 {
-		t.Fatalf("the wheel down left the sorter at %v", w.sorter.scroll)
+	if w.sorter.scroll != 120 { // 60 a notch, a notch one (goframework R277)
+		t.Fatalf("two notches down left the sorter at %v, not 120", w.sorter.scroll)
 	}
 	down := w.sorter.scroll
 	w.sorter.MouseWheel(widget.MouseEvent{Scroll: paint2d.Pt(0, -1)})

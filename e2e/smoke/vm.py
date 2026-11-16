@@ -510,6 +510,8 @@ def smoke(s):
         back, rows = rows_moved(down, region(s, gui, sorter))
         s.check(back < 0, "the wheel up did not scroll back up", (back, rows))
         s.note(f"GUI: two wheel notches scroll the sorter {moved} pixels")
+        # 60 a notch, a notch exactly one since goframework R277 (it was 1.5)
+        s.check(abs(moved - 120) <= 4, "two notches did not scroll the sorter 120 pixels", moved)
         gui.shot("sorter")
         gui.press("Normal", role="toggle button", exact=False)
         s.wait("the Normal view", lambda: slide_panel(gui), timeout=6)
