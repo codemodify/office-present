@@ -771,3 +771,4 @@ a span in the header; an empty cell no value; plain decimals). Limits
 - The hidden quick access key tips (Alt then 1, 2, 3, 4: Save, Undo, Redo,
   Present) are gone.
 - **The full gate after the keys (2026-11-16):** PASS (tests, build and VM; the scratchpad's gate/r2/keys1).
+- **The full gate after the Alt+M tweak (2026-11-16):** PASS (the scratchpad's gate/r2/altm).
