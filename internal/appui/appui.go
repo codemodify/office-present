@@ -294,14 +294,9 @@ func Build(m func() *mirror.Mirror, hooks Hooks) (*App, error) {
 	if err != nil {
 		return nil, err
 	}
-	quick := []string{"edit.undo", "edit.redo"}
-	if a.Registry.Get("file.save") != nil {
-		quick = append([]string{"file.save"}, quick...)
-	}
-	if a.Registry.Get("slideshow.frombeginning") != nil { // Present (5.1; R147's play)
-		quick = append(quick, "slideshow.frombeginning")
-	}
-	r.SetQuickAccess(quick...)
+	// no quick access commands: the GUI shows no quick access row (its
+	// Undo, Redo and Search are the title bar's), so its hidden key tips
+	// Alt then 1, 2, 3 go too (the owner, 2026-11-15)
 	a.Ribbon = r
 	return a, nil
 }

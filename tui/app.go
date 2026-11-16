@@ -101,10 +101,9 @@ func (thisRef *tuiApp) build() ui.Widget {
 		}
 	}
 	thisRef.shell.Install(thisRef.app)
-	// Ctrl+C copies while the slide has the keys (home.copy); it quits
-	// only off the slide (terminal-ui's app.quit): the key hints say so,
-	// the keys unchanged (the owner's key review)
-	thisRef.app.Retitle("app.quit", "Quit (off the slide)")
+	// Ctrl+Q quits, Ctrl+C only copies (the owner, 2026-11-15; as
+	// office-sheets): terminal-ui's app.quit takes Ctrl+Q for Ctrl+C
+	thisRef.app.Bind("app.quit", "ctrl+q")
 	thisRef.root = ui.Column(thisRef.shell, widgets.NewKeyHints())
 	return thisRef.root
 }

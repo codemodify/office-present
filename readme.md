@@ -49,12 +49,14 @@ minutes; the browser exchanges it for a session cookie
   terminal) adds Transitions and Animations and every tool, remembered
   across runs, with an optional classic menu bar. Alt+Q searches every
   command; Alt (F10 in a terminal) shows key tips.
-- Ctrl+M adds a slide, Ctrl+D duplicates it; Tab walks a slide's shapes,
+- Ctrl+M adds a slide (Ctrl+Alt+M in a terminal, where Ctrl+M often
+  arrives as Enter), Ctrl+D duplicates it; Tab walks a slide's shapes,
   Enter (or typing) edits one's text, Escape leaves it; arrows nudge a
   box, Ctrl+Up and Ctrl+Down move a slide.
 - F5 presents from the beginning, Shift+F5 from the current slide:
   Space, Enter or the arrows go on, Backspace goes back, a number then
   Enter jumps, B and W blank the screen, P pauses the timer, Escape ends.
+- In the terminal, Ctrl+Q quits and Ctrl+C copies.
 - Ctrl+S saves a file in its own format (a .pptx stays a .pptx); a bar
   says once what such a file holds that can't be written back exactly.
   AutoSave is off; a recovery copy of unsaved changes is always kept and

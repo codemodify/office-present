@@ -207,16 +207,15 @@ func TestSmoke(t *testing.T) {
 		id = opened.ID
 		tui.save("opened")
 	})
-	step(t, "terminal: a new slide (Ctrl+M, else Home › New slide), Tab and typing fill its title", func(t *testing.T) {
+	step(t, "terminal: a new slide (Ctrl+Alt+M, else Alt+M), Tab and typing fill its title", func(t *testing.T) {
 		before := web.slides(id)
-		tui.send(t, ctrl('m'))
+		// Ctrl+Alt+M is New slide in the terminal (the owner, 2026-11-15):
+		// a terminal without the kitty keyboard protocol sends it as ESC CR,
+		// Alt+Enter, as it sends Ctrl+M as Enter; Alt+M (ESC m) is kept
+		tui.send(t, "\x1b\r")
 		if !waitDeck(ctx, web, id, 3*time.Second, func(string) bool { return web.slides(id) == before+1 }) {
-			// a terminal without the kitty keyboard protocol sends Ctrl+M as
-			// Enter (^M): the key awaits the owner's review (another key
-			// proposed); New slide is reached from the search meanwhile
-			t.Logf("Ctrl+M added no slide (this terminal sends it as Enter); New slide from the search used")
-			tui.send(t, keyEscape)
-			search(t, tui, "New slide")
+			t.Logf("Ctrl+Alt+M added no slide (this terminal sends it as Alt+Enter); Alt+M used")
+			tui.send(t, "\x1bm")
 			web.wait(t, "one slide more", func(deckapi.State) bool { return web.slides(id) == before+1 })
 		}
 		tui.send(t, keyTab)
@@ -405,17 +404,14 @@ func TestSmoke(t *testing.T) {
 		tui.waitFor(t, "the terminal shows it", smokeWait, made.Title)
 		tui.save("template")
 	})
-	step(t, "terminal: the key hints say what Ctrl+C does; off the slide it quits, the daemon goes on", func(t *testing.T) {
-		// Ctrl+C copies while the slide has the keys and quits off it (the
-		// keys await the owner's review): the hints say so
-		if !strings.Contains(tui.text(), "Quit (off the slide)") {
-			t.Errorf("the key hints do not say Ctrl+C quits only off the slide: %q", lastLine(tui.text()))
+	step(t, "terminal: Ctrl+Q quits (the key hints' ^Q Quit), the daemon goes on", func(t *testing.T) {
+		// Ctrl+Q quits, Ctrl+C only copies (the owner, 2026-11-15)
+		if !strings.Contains(tui.text(), "^Q Quit") {
+			t.Errorf("the key hints do not say ^Q Quit")
 		}
-		tui.send(t, "\x1b[21~") // F10: the ribbon has the keys
-		time.Sleep(200 * time.Millisecond)
-		tui.send(t, ctrl('c'))
+		tui.send(t, ctrl('q'))
 		if !tui.ends(5 * time.Second) {
-			t.Errorf("Ctrl+C off the slide did not quit the terminal UI; status line: %q", lastLine(tui.text()))
+			t.Errorf("Ctrl+Q did not quit the terminal UI")
 			tui.stop()
 		}
 		web.wait(t, "one UI left", func(s deckapi.State) bool { return s.Clients == 1 })
