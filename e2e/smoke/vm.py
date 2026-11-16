@@ -64,12 +64,20 @@ def hold(s, gui, n, seconds=0.9):
     time.sleep(0.2)
 
 
+def no_window_menu(s, gui, what):
+    """No window has the caption's window-menu button (the owner,
+    2026-11-15: no app shows it; desktop-ui names it "Window Menu")."""
+    found = [n["box"] for n in gui.tree() if (n["name"] or "") == "Window Menu"]
+    s.check(not found, f"{what}: a window menu button", found)
+
+
 def pick_file(s, gui, title, path, button=None):
     """The file dialog titled title (the toolkit's, in this session): the
     path typed into its Path field (emptied first), then the dialog's
     button (Open, Save), or Return when button is None. Returns whether
     the dialog went."""
     node(s, gui, title, role="grouping")
+    no_window_menu(s, gui, f"the {title} dialog")
     field = node(s, gui, "Path", role="entry")
     click(gui, field)
     gui.key("End")
@@ -284,6 +292,7 @@ def smoke(s):
             fits_or_resize(s, gui)
     with s.step("GUI: the title bar's buttons, each named, at the right in their order"):
         title_bar_order(s, gui, TITLE_BAR)
+        no_window_menu(s, gui, "the main window")
         advanced = node(s, gui, "Advanced", role="toggle button")
         s.check(advanced["name"] == "Advanced", "Advanced's accessible name", advanced["name"])
     with s.step("GUI: the icon-only ribbon's buttons each have a name (their tooltip)"):
@@ -525,6 +534,7 @@ def smoke(s):
         theme = me.folder / ".config" / APP / f"{APP}-gui-theme.json"
         gui.press("Settings")
         node(s, gui, "Settings", role="grouping")
+        no_window_menu(s, gui, "Settings")
         gui.press("Appearance", role="page tab")
         time.sleep(0.5)
         gui.dump("appearance")
