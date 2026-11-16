@@ -49,8 +49,9 @@ minutes; the browser exchanges it for a session cookie
   terminal) adds Transitions and Animations and every tool, remembered
   across runs, with an optional classic menu bar. Alt+Q searches every
   command; Alt (F10 in a terminal) shows key tips.
-- Ctrl+M adds a slide (Ctrl+Alt+M in a terminal, where Ctrl+M often
-  arrives as Enter), Ctrl+D duplicates it; Tab walks a slide's shapes,
+- Ctrl+M adds a slide (Alt+M in a terminal, which works in every one;
+  Ctrl+Alt+M and Ctrl+M too where the terminal tells them from Enter),
+  Ctrl+D duplicates it; Tab walks a slide's shapes,
   Enter (or typing) edits one's text, Escape leaves it; arrows nudge a
   box, Ctrl+Up and Ctrl+Down move a slide.
 - F5 presents from the beginning, Shift+F5 from the current slide:

@@ -763,11 +763,11 @@ a span in the header; an empty cell no value; plain decimals). Limits
 ## The owner's key decisions (2026-11-15)
 - The terminal UI: **Ctrl+Q quits**, Ctrl+C only copies (the key hints say
   ^Q Quit).
-- The terminal UI's New slide is **Ctrl+Alt+M** first (office-shared
-  slideedit), Ctrl+M and Alt+M kept. Note: a terminal without the kitty
-  keyboard protocol sends Ctrl+Alt+M as ESC CR, Alt+Enter, as it sends
-  Ctrl+M as Enter; there Alt+M (ESC m) is the key that works (the smoke
-  logs it and uses Alt+M). The GUI keeps Ctrl+M.
+- The terminal UI's New slide is **Alt+M**, shown in the status line
+  ("Alt+M new slide"): it works in every terminal (the owner's tweak,
+  2026-11-15). Ctrl+Alt+M and Ctrl+M stay bound as extras (they work only
+  where the terminal tells them from Enter, the kitty keyboard protocol);
+  the readme says so. The GUI keeps Ctrl+M.
 - The hidden quick access key tips (Alt then 1, 2, 3, 4: Save, Undo, Redo,
   Present) are gone.
 - **The full gate after the keys (2026-11-16):** PASS (tests, build and VM; the scratchpad's gate/r2/keys1).

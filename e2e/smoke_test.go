@@ -207,17 +207,16 @@ func TestSmoke(t *testing.T) {
 		id = opened.ID
 		tui.save("opened")
 	})
-	step(t, "terminal: a new slide (Ctrl+Alt+M, else Alt+M), Tab and typing fill its title", func(t *testing.T) {
+	step(t, "terminal: a new slide (Alt+M, the key the status line shows), Tab and typing fill its title", func(t *testing.T) {
 		before := web.slides(id)
-		// Ctrl+Alt+M is New slide in the terminal (the owner, 2026-11-15):
-		// a terminal without the kitty keyboard protocol sends it as ESC CR,
-		// Alt+Enter, as it sends Ctrl+M as Enter; Alt+M (ESC m) is kept
-		tui.send(t, "\x1b\r")
-		if !waitDeck(ctx, web, id, 3*time.Second, func(string) bool { return web.slides(id) == before+1 }) {
-			t.Logf("Ctrl+Alt+M added no slide (this terminal sends it as Alt+Enter); Alt+M used")
-			tui.send(t, "\x1bm")
-			web.wait(t, "one slide more", func(deckapi.State) bool { return web.slides(id) == before+1 })
+		// Alt+M (ESC m) works in every terminal (the owner, 2026-11-15);
+		// Ctrl+Alt+M and Ctrl+M stay bound for terminals that tell them
+		// from Enter (the kitty keyboard protocol)
+		if !strings.Contains(tui.text(), "Alt+M new slide") {
+			t.Errorf("the status line does not show Alt+M for New slide")
 		}
+		tui.send(t, "\x1bm")
+		web.wait(t, "one slide more", func(deckapi.State) bool { return web.slides(id) == before+1 })
 		tui.send(t, keyTab)
 		time.Sleep(150 * time.Millisecond)
 		tui.typeText(t, "Smoke title")

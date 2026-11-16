@@ -283,7 +283,7 @@ func (thisRef *tuiApp) refresh() {
 		line += "   Slide " + strconv.Itoa(e.Index()+1) + "/" + strconv.Itoa(e.Count()) + "   " + e.Slide().Layout()
 		thisRef.ui.Refresh()
 	}
-	thisRef.status.SetText(line + "   " + layer + "   F5 present   Alt+Q search")
+	thisRef.status.SetText(line + "   " + layer + "   Alt+M new slide   F5 present   Alt+Q search")
 }
 
 func moreOf(lines []string) string {
