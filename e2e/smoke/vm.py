@@ -646,6 +646,13 @@ def smoke(s):
     with s.step("GUI: closing the window asks about the unsaved changes, or closes"):
         close = next(n for n in gui.tree() if n["name"] == "Close" and n["role"] == "button" and n["box"][1] < 40)
         click(gui, close)
-        s.wait("asked, or closed", lambda: not gui.alive() or gui.find("Yes", role="button") or gui.find("Save", exact=False), timeout=8)
+        def asked_or_closed():
+            if not gui.alive():
+                return True
+            try:
+                return gui.find("Yes", role="button") or gui.find("Save", exact=False)
+            except Exception:  # it ended while its tree was read: closed
+                return not gui.alive()
+        s.wait("asked, or closed", asked_or_closed, timeout=8)
         if gui.alive():
             gui.shot("close-asks", window="all")
