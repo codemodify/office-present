@@ -42,7 +42,7 @@ func start(t *testing.T, files ...string) (*ui.Application, *guiApp, *service.Se
 func startOn(t *testing.T, headless bool, files ...string) (*ui.Application, *guiApp, *service.Service) {
 	t.Helper()
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	application := ui.New(ui.Options{Headless: headless, Scale: 1, DisableLookWatch: true, Theme: style.ThemeOverride{Pack: "fluent"}})
+	application := ui.New(ui.Options{Headless: headless, Scale: testScale, DisableLookWatch: true, Theme: pickTheme(style.ThemeOverride{Pack: "fluent"})})
 	first, err := application.NewWindow(windowOptions(headless))
 	if err != nil {
 		t.Fatal(err)

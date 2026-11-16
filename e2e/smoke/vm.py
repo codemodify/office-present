@@ -64,6 +64,18 @@ def hold(s, gui, n, seconds=0.9):
     time.sleep(0.2)
 
 
+def ribbon_tabs_fit(s, gui, expected):
+    """The ribbon's tabs on the accessibility tree with their whole titles
+    and boxes no narrower than the words (5 px a character and the
+    padding): "Ho…" was a tab too narrow for its title (the owner,
+    2026-11-15; the headless tests check the looks at 1x to 2x)."""
+    tabs = {n["name"]: n["box"] for n in gui.tree() if n["role"] == "page tab" and "showing" in n["states"]}
+    missing = [e for e in expected if e not in tabs]
+    s.check(not missing, "ribbon tabs not on the tree with their whole titles", (missing, sorted(tabs)))
+    narrow = [(e, tabs[e][2]) for e in expected if e in tabs and tabs[e][2] < 5 * len(e) + 16]
+    s.check(not narrow, "ribbon tabs narrower than their titles", narrow)
+
+
 def no_window_menu(s, gui, what):
     """No window has the caption's window-menu button (the owner,
     2026-11-15: no app shows it; desktop-ui names it "Window Menu")."""
@@ -293,6 +305,7 @@ def smoke(s):
     with s.step("GUI: the title bar's buttons, each named, at the right in their order"):
         title_bar_order(s, gui, TITLE_BAR)
         no_window_menu(s, gui, "the main window")
+        ribbon_tabs_fit(s, gui, ("Home", "Insert", "Design", "Transitions", "Animations", "Slide Show", "View"))
         advanced = node(s, gui, "Advanced", role="toggle button")
         s.check(advanced["name"] == "Advanced", "Advanced's accessible name", advanced["name"])
     with s.step("GUI: the icon-only ribbon's buttons each have a name (their tooltip)"):
