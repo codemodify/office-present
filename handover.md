@@ -802,3 +802,8 @@ a span in the header; an empty cell no value; plain decimals). Limits
   while its tree was read: "gui ended"); its wait now takes that as closed
   (ca75f38).
 - **Gates (2026-11-16):** round3 failed only the close step's race (VM otherwise all ok, the new steps included); round3b failed once on "a click on Save writes the PowerPoint deck" (" sa" of " saved" lost, no error in any log; that step passed in round3 and round3c: a typing flake, watch it); round3c (build and VM) PASS. The RTL round's re-gate is covered.
+- **Slide wheel (the owner, 2026-11-15):** the wheel over the slide turns
+  slides (down: next, up: previous), the thumbnail column scrolls under the
+  pointer (office-shared 4a73f14). There is no slide zoom, so the "scroll
+  the zoomed slide first" case doesn't arise. TestSlideWheel and a gate
+  step with the real wheel (de4e2c5).
