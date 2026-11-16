@@ -55,7 +55,7 @@ func TestRibbonTabsFit(t *testing.T) {
 	for _, c := range []struct {
 		pack  string
 		scale float32
-	}{{"breeze6", 1}, {"breeze6", 1.5}, {"breeze6", 2}, {"fluent", 2}, {"adwaita", 1.75}} {
+	}{{"officexp", 1}, {"officexp", 1.75}, {"officexp", 2}, {"breeze6", 1}, {"breeze6", 1.5}, {"breeze6", 2}, {"fluent", 2}, {"adwaita", 1.75}} {
 		testScale, testPack = c.scale, c.pack
 		t.Run(fmt.Sprintf("%s-%.2f", c.pack, c.scale), func(t *testing.T) {
 			application, app, _ := start(t)
