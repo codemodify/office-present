@@ -9,30 +9,33 @@ import "goframework.io/desktop-ui/style"
 // set stands in, or a short glyph label; a command in neither list keeps
 // its words. Only the GUI's registry is touched.
 
-// standInIcons are the closest marks, by command.
+// standInIcons are the marks, by command: the framework's own (R281,
+// R282) unless the comment says the mark stands in.
 var standInIcons = map[string]style.ToolIcon{
-	"home.duplicate":        style.IconPlus,       // duplicate slide
-	"home.deleteslide":      style.IconTrash,      // delete slide
-	"home.section":          style.IconTag,        // a section
-	"arrange.front":         style.IconArrowUp,    // bring to front
-	"arrange.back":          style.IconArrowDown,  // send to back
-	"format.fill":           style.IconFill,       // shape fill (R281)
-	"format.outline":        style.IconPen,        // shape outline
-	"format.weight":         style.IconRows,       // outline weight
-	"insert.link":           style.IconAttach,     // a link (its stem draws only in file sets)
-	"table.insertrow":       style.IconArrowDown,  // insert a row below
-	"table.insertrowabove":  style.IconArrowUp,    // insert a row above
-	"table.insertcolumn":    style.IconArrowRight, // insert a column right
-	"table.deleterow":       style.IconTrash,      // delete a row
-	"transitions.applyall":  style.IconCheck,      // apply to all
-	"slideshow.fromcurrent": style.IconArrowRight, // from the current slide
-	"slideshow.setup":       style.IconSettings,   // set up the show
-	"slideshow.presenter":   style.IconUser,       // presenter view
-	"slideshow.hide":        style.IconEye,        // hide the slide
-	"view.normal":           style.IconLayout,     // normal view
-	"view.sorter":           style.IconCards,      // slide sorter
-	"view.switchwindows":    style.IconColumns,    // switch presentations
-	"view.menubar":          style.IconMenu,       // the classic menu bar
+	"home.duplicate":        style.IconDuplicate,
+	"home.deleteslide":      style.IconTrash, // stands in: delete slide
+	"home.section":          style.IconTag,   // stands in: a section
+	"arrange.front":         style.IconBringToFront,
+	"arrange.forward":       style.IconBringForward,
+	"arrange.back":          style.IconSendToBack,
+	"arrange.backward":      style.IconSendBackward,
+	"format.fill":           style.IconFill, // shape fill (R281)
+	"format.outline":        style.IconPen,  // stands in: shape outline
+	"format.weight":         style.IconRows, // stands in: outline weight
+	"insert.link":           style.IconLink,
+	"table.insertrow":       style.IconTableRowBelow,
+	"table.insertrowabove":  style.IconTableRowAbove,
+	"table.insertcolumn":    style.IconTableColumnRight,
+	"table.deleterow":       style.IconTableDeleteRow,
+	"transitions.applyall":  style.IconCheck,      // stands in: apply to all
+	"slideshow.fromcurrent": style.IconArrowRight, // stands in: from the current slide
+	"slideshow.setup":       style.IconSettings,   // stands in: set up the show
+	"slideshow.presenter":   style.IconPresenter,
+	"slideshow.hide":        style.IconEyeOff,
+	"view.normal":           style.IconLayout, // stands in: normal view
+	"view.sorter":           style.IconCards,  // stands in: slide sorter
+	"view.switchwindows":    style.IconWindows,
+	"view.menubar":          style.IconMenu, // stands in: the classic menu bar
 }
 
 // standInGlyphs are short labels where no mark comes close.
