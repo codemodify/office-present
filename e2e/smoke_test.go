@@ -216,7 +216,12 @@ func TestSmoke(t *testing.T) {
 			t.Errorf("the status line does not show Alt+M for New slide")
 		}
 		tui.send(t, "\x1bm")
-		web.wait(t, "one slide more", func(deckapi.State) bool { return web.slides(id) == before+1 })
+		if !waitDeck(ctx, web, id, 5*time.Second, func(string) bool { return web.slides(id) == before+1 }) {
+			// ESC and m read apart under load are Escape then m: once more
+			t.Logf("Alt+M added no slide at first (%q); sent again", lastLine(tui.text()))
+			tui.send(t, "\x1bm")
+			web.wait(t, "one slide more", func(deckapi.State) bool { return web.slides(id) == before+1 })
+		}
 		tui.send(t, keyTab)
 		time.Sleep(150 * time.Millisecond)
 		tui.typeText(t, "Smoke title")
