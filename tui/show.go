@@ -462,7 +462,7 @@ func (thisRef *presenterScreen) Handle(ev ui.Event) bool {
 		go func() {
 			_, err := thisRef.t.api.Present(context.Background(), deckapi.PresentInput{Session: id, Action: action, N: n})
 			if err != nil {
-				thisRef.t.app.Do(func() { widgets.Notify(thisRef.t.app, mirror.ErrorText(err), widgets.Warning) })
+				thisRef.t.app.Do(func() { widgets.Notify(thisRef.t.app, says.Say(mirror.ErrorText(err)), widgets.Warning) })
 			}
 		}()
 	})

@@ -150,6 +150,35 @@ func PlaceOf(e *slideedit.Editor) deckapi.Place {
 	return p
 }
 
+// SlideBefore is the shown slide's text before a renderer hands its
+// editor an event, for SlideMade.
+func SlideBefore(e *slideedit.Editor) string {
+	if e.Index() < 0 || e.Index() >= e.Count() {
+		return ""
+	}
+	return deckops.SlideText(e.Slide())
+}
+
+// SlideMade is the Slide edit for a change a renderer's editor made
+// itself while it handled an event: the text of the slide it was on
+// (place, before the event), when that text is not what it was. A slide
+// shown or laid out again says its content changed though the deck did
+// not: nothing to send then; and the slide shown after the event (a
+// thumbnail clicked) is not the one the place names, so its text is
+// never sent for it (the owner, 2026-11-15: a click on a duplicated
+// slide sent the duplicate's text for the original).
+func SlideMade(e *slideedit.Editor, place deckapi.Place, before string) (deckapi.EditInput, bool) {
+	slides := e.Doc.Deck.Slides
+	if place.Slide < 0 || place.Slide >= len(slides) {
+		return deckapi.EditInput{}, false
+	}
+	text := deckops.SlideText(slides[place.Slide])
+	if text == before {
+		return deckapi.EditInput{}, false
+	}
+	return deckapi.EditInput{Command: deckapi.CommandSlide, Text: text}, true
+}
+
 // same tells the editor is at a place already.
 func same(e *slideedit.Editor, p deckapi.Place) bool {
 	if e.Index() != p.Slide || !slices.Equal(e.Selected(), p.Shapes) || e.InNotes() != p.Notes || e.Editing() != (p.Text || p.Notes) {

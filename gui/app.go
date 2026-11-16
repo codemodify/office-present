@@ -2,10 +2,13 @@ package main
 
 import (
 	"context"
+	"fmt"
+	"os"
 	"path/filepath"
 
 	"github.com/codemodify/office-present/deckapi"
 	"github.com/codemodify/office-shared/ui/commands"
+	"github.com/codemodify/office-shared/ui/problem"
 	"github.com/codemodify/office-shared/ui/ribbon"
 	"github.com/codemodify/office-shared/ui/titlebar"
 	ui "goframework.io/desktop-ui"
@@ -155,6 +158,11 @@ func (thisRef *guiApp) want(id string) {
 	}
 	thisRef.wanted[id] = true
 }
+
+// says words the errors a toast shows (no Go names: the owner,
+// 2026-11-15), their whole words on the standard error, the log.
+var says = problem.Words{Doc: "the presentation", Doing: map[string]string{"Edit": "edit the slide"},
+	Log: func(detail string) { fmt.Fprintln(os.Stderr, "office-present:", detail) }}
 
 func (thisRef *guiApp) toast(text string) {
 	if thisRef.current != nil {

@@ -6,7 +6,6 @@ import (
 	"github.com/codemodify/office-present/deckapi"
 	"github.com/codemodify/office-present/internal/edits"
 	"github.com/codemodify/office-present/internal/mirror"
-	"github.com/codemodify/office-shared/ops/deckops"
 	"github.com/codemodify/office-shared/ui/slideedit"
 	stui "github.com/codemodify/office-shared/ui/slideedit/tui"
 	ui "goframework.io/terminal-ui"
@@ -149,9 +148,10 @@ func (thisRef *slideView) Handle(ev ui.Event) bool {
 		return true
 	}
 	place, refs, boxes := thisRef.before()
+	text := edits.SlideBefore(thisRef.Editor)
 	thisRef.changed = false
 	taken := thisRef.View.Handle(ev)
-	thisRef.after(place, refs, boxes)
+	thisRef.after(place, refs, boxes, text)
 	return taken
 }
 
@@ -171,7 +171,7 @@ func (thisRef *slideView) before() (deckapi.Place, []string, map[string]deckapi.
 }
 
 // after sends what the view changed itself.
-func (thisRef *slideView) after(place deckapi.Place, refs []string, boxes map[string]deckapi.Box) {
+func (thisRef *slideView) after(place deckapi.Place, refs []string, boxes map[string]deckapi.Box, text string) {
 	if !thisRef.changed {
 		return
 	}
@@ -195,7 +195,9 @@ func (thisRef *slideView) after(place deckapi.Place, refs []string, boxes map[st
 			return
 		}
 	}
-	thisRef.m.Made(deckapi.EditInput{Command: deckapi.CommandSlide, Text: deckops.SlideText(e.Slide())}, place)
+	if in, ok := edits.SlideMade(e, place, text); ok {
+		thisRef.m.Made(in, place)
+	}
 }
 
 // copy puts the selected text on the terminal's clipboard (OSC 52 where

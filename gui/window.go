@@ -36,9 +36,11 @@ type deckWindow struct {
 	root   widget.Component
 	mirror *mirror.Mirror
 	ui     *appui.App
-	shell  *rgui.Shell
-	bar    *titlebar.Bar
-	body   *widgets.FlexBox
+	// toasted, when set, is told each toast's words (tests)
+	toasted func(string)
+	shell   *rgui.Shell
+	bar     *titlebar.Bar
+	body    *widgets.FlexBox
 	// pick answers the file dialogs in tests (nil: the dialog)
 	pick    func(options widgets.FileDialogOptions, picked func(path string))
 	canvas  *widgets.FlexBox // the canvas's place
@@ -297,6 +299,12 @@ func (thisRef *deckWindow) recoveredBar() widget.Component {
 }
 
 func (thisRef *deckWindow) toast(text string, kind widgets.ToastKind) {
+	if kind != widgets.ToastInfo {
+		text = says.Say(text)
+	}
+	if thisRef.toasted != nil {
+		thisRef.toasted(text)
+	}
 	widgets.ShowToast(thisRef.shell, text, kind, 5*time.Second)
 }
 

@@ -11,6 +11,7 @@ import (
 	"github.com/codemodify/office-present/internal/appui"
 	"github.com/codemodify/office-present/internal/mirror"
 	"github.com/codemodify/office-shared/ui/commands"
+	"github.com/codemodify/office-shared/ui/problem"
 	"github.com/codemodify/office-shared/ui/ribbon"
 	rtui "github.com/codemodify/office-shared/ui/ribbon/tui"
 	"github.com/codemodify/office-shared/ui/slideedit"
@@ -108,7 +109,14 @@ func (thisRef *tuiApp) build() ui.Widget {
 	return thisRef.root
 }
 
+// says words the errors a notice shows (no Go names: the owner,
+// 2026-11-15); the terminal is the screen, so nothing is logged.
+var says = problem.Words{Doc: "the presentation", Doing: map[string]string{"Edit": "edit the slide"}}
+
 func (thisRef *tuiApp) notify(text string, kind widgets.Kind) {
+	if kind != widgets.Info {
+		text = says.Say(text)
+	}
 	widgets.Notify(thisRef.app, text, kind)
 }
 

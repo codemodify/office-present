@@ -5,7 +5,6 @@ import (
 
 	"github.com/codemodify/office-present/deckapi"
 	"github.com/codemodify/office-present/internal/edits"
-	"github.com/codemodify/office-shared/ops/deckops"
 	"github.com/codemodify/office-shared/ui/docedit"
 	"github.com/codemodify/office-shared/ui/slideedit"
 	sgui "github.com/codemodify/office-shared/ui/slideedit/gui"
@@ -66,11 +65,12 @@ type before struct {
 	place deckapi.Place
 	refs  []string
 	boxes map[string]deckapi.Box
+	text  string // the shown slide's
 }
 
 func (thisRef *slideView) snapshot() before {
 	e := thisRef.Editor
-	b := before{place: edits.PlaceOf(e), boxes: map[string]deckapi.Box{}}
+	b := before{place: edits.PlaceOf(e), boxes: map[string]deckapi.Box{}, text: edits.SlideBefore(e)}
 	if e.Result == nil {
 		return b
 	}
@@ -108,7 +108,9 @@ func (thisRef *slideView) handled(b before) {
 			return
 		}
 	}
-	m.Made(deckapi.EditInput{Command: deckapi.CommandSlide, Text: deckops.SlideText(e.Slide())}, b.place)
+	if in, ok := edits.SlideMade(e, b.place, b.text); ok {
+		m.Made(in, b.place)
+	}
 }
 
 // KeyPress takes the editing keys (9.1, 9.4) and leaves the others to

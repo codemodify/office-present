@@ -239,3 +239,23 @@ func TestChartIsAccessible(t *testing.T) {
 	})
 	_ = found
 }
+
+// TestSorterWheel: the wheel down scrolls the slide sorter down, up back
+// (desktop-ui's wheel is positive downwards: the owner, 2026-11-15).
+func TestSorterWheel(t *testing.T) {
+	application, app, _ := start(t)
+	w := app.order[0]
+	if err := w.ui.Registry.Run("view.sorter", commands.ViaButton); err != nil {
+		t.Fatal(err)
+	}
+	wait(t, application, "the sorter", func() bool { return w.sorter != nil })
+	w.sorter.MouseWheel(widget.MouseEvent{Scroll: paint2d.Pt(0, 2)})
+	if w.sorter.scroll <= 0 {
+		t.Fatalf("the wheel down left the sorter at %v", w.sorter.scroll)
+	}
+	down := w.sorter.scroll
+	w.sorter.MouseWheel(widget.MouseEvent{Scroll: paint2d.Pt(0, -1)})
+	if w.sorter.scroll >= down {
+		t.Fatal("the wheel up did not scroll back up")
+	}
+}

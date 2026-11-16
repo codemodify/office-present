@@ -103,7 +103,7 @@ func run(given *flags) error {
 				}
 			})
 		},
-		Failed: func(err error) { app.Do(func() { widgets.Notify(app, err.Error(), widgets.Failure) }) },
+		Failed: func(err error) { app.Do(func() { widgets.Notify(app, says.Error(err), widgets.Failure) }) },
 	})
 	return app.Run(t.build())
 }

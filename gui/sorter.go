@@ -340,7 +340,9 @@ func (thisRef *sorterView) MouseWheel(ev widget.MouseEvent) bool {
 	if ev.Precise {
 		step = ev.Scroll.Y
 	}
-	thisRef.scroll = max(thisRef.scroll-step, 0)
+	// the wheel is positive downwards (desktop-ui's, every platform): the
+	// slides go down with it (it was the other way: the owner, 2026-11-15)
+	thisRef.scroll = max(thisRef.scroll+step, 0)
 	thisRef.Invalidate()
 	return true
 }

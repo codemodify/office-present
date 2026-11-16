@@ -452,3 +452,36 @@ func TestSwitcher(t *testing.T) {
 	d.Press("enter")
 	wait(t, d, "the first shown", func() bool { return app.current == first && !strings.Contains(d.Screen(), "Switch Windows") })
 }
+
+// TestDuplicateThenEdit: a slide duplicated (Ctrl+D), Page Up and Page
+// Down between it and its original, then the duplicate typed into: no
+// error, the daemon's deck the terminal's (the owner, 2026-11-15: going to
+// a slide sent the slide shown as the slide left, "one slide of the same
+// id").
+func TestDuplicateThenEdit(t *testing.T) {
+	d, app, s := start(t, 120, nil, false)
+	d.Press("tab")
+	d.Type("First")
+	d.Press("escape")
+	d.Press("escape")
+	e := app.current.mirror.Editor
+	id := app.current.mirror.Session.ID
+	wait(t, d, "typed", func() bool { return strings.Contains(deckText(t, s, id), "First") && !app.current.mirror.Syncing() })
+	d.Press("ctrl+d")
+	wait(t, d, "the duplicate", func() bool { return e.Count() == 2 && e.Index() == 1 && !app.current.mirror.Syncing() })
+	d.Press("pageup")
+	wait(t, d, "the original", func() bool { return e.Index() == 0 && !app.current.mirror.Syncing() })
+	d.Press("pagedown")
+	wait(t, d, "the duplicate again", func() bool { return e.Index() == 1 && !app.current.mirror.Syncing() })
+	d.Press("tab")
+	d.Type("Second")
+	wait(t, d, "the daemon has it", func() bool {
+		return strings.Contains(deckText(t, s, id), "Second") && !app.current.mirror.Syncing()
+	})
+	if screen := d.Screen(); strings.Contains(screen, "same id") || strings.Contains(screen, "github.com") {
+		t.Fatalf("an error:\n%s", screen)
+	}
+	if text := deckText(t, s, id); text != string(e.Doc.Deck.Canonical()) {
+		t.Fatalf("the daemon and the terminal differ:\n%s\n---\n%s", text, e.Doc.Deck.Canonical())
+	}
+}
