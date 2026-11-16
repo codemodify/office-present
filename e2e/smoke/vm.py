@@ -559,7 +559,7 @@ def smoke(s):
         printed = s.wait_printed(1, timeout=30)
         s.check(printed and printed[0].read_bytes()[:5] == b"%PDF-", "the printed job is a PDF", printed)
 
-    with s.step("GUI: Settings › Appearance has Breeze light, the default"):
+    with s.step("GUI: Settings › Appearance has Office XP, the default"):
         theme = me.folder / ".config" / APP / f"{APP}-gui-theme.json"
         gui.press("Settings")
         node(s, gui, "Settings", role="grouping")
@@ -569,12 +569,12 @@ def smoke(s):
         gui.dump("appearance")
         gui.shot("appearance")
         s.check(not theme.exists(), "no theme file before a pick (the default is the app's own)")
-        breeze = [n for n in gui.tree() if (n["name"] or "").startswith("Breeze") and n["role"] in ("table row", "list item", "radio button")]
-        s.check(breeze, "Breeze in the themes' list", [n["name"] for n in gui.tree() if n["role"] == "table row"][:30])
-        light = [n for n in breeze if "Dark" not in n["name"] and ({"selected", "checked"} & set(n["states"]))]
-        s.check(light, "Breeze light chosen", [(n["name"], n["states"]) for n in breeze])
+        officexp = [n for n in gui.tree() if (n["name"] or "").startswith("Office XP") and n["role"] in ("table row", "list item", "radio button")]
+        s.check(officexp, "Office XP in the themes' list", [n["name"] for n in gui.tree() if n["role"] == "table row"][:30])
+        light = [n for n in officexp if {"selected", "checked"} & set(n["states"])]
+        s.check(light, "Office XP chosen (goframework's officexp, the office apps' default since 2026-11-16)", [(n["name"], n["states"]) for n in officexp])
         if not [n for n in light if "showing" in n["states"]]:
-            s.note("GUI: Appearance's list does not show the chosen theme (Breeze light is scrolled out of view)")
+            s.note("GUI: Appearance's list does not show the chosen theme (Office XP is scrolled out of view)")
     with s.step("GUI: Settings closes"):
         click(gui, button_in(s, gui, "Close", "Settings"))
         s.wait("Settings gone", lambda: not gui.find("Settings", role="grouping"))
