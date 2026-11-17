@@ -48,7 +48,8 @@ minutes; the browser exchanges it for a session cookie
 - **Basic** shows a simple ribbon; **Advanced** (Ctrl+Alt+A, Alt+A in a
   terminal) adds Transitions and Animations and every tool, remembered
   across runs, with an optional classic menu bar. Alt+Q searches every
-  command; Alt (F10 in a terminal) shows key tips.
+  command; Alt+F (in the window) opens the File menu; Alt (F10 in a
+  terminal) shows key tips.
 - Ctrl+M adds a slide (Alt+M in a terminal, which works in every one;
   Ctrl+Alt+M and Ctrl+M too where the terminal tells them from Enter),
   Ctrl+D duplicates it; Tab walks a slide's shapes,

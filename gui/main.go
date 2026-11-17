@@ -4,12 +4,12 @@
 // Ctrl+Alt+A, remembered; a classic menu bar as an option in Advanced),
 // the title bar's New, Open, Save (held: Save As), Export, Print and
 // Settings and the Advanced switch (the owner, 2026-11-15: no File
-// backstage), the command search (Alt+Q), key tips (Alt, F10), the
-// thumbnails, the slide canvas and the notes, the status bar, the
-// compatibility bar for files in a foreign format; slide shows full
-// screen, with a presenter view (one window: desktop-ui does not list the
-// screens yet, goframework R146). It launches into a blank deck (Q6), or
-// opens the files given.
+// backstage), the ribbon's File menu (Alt+F), the command search (Alt+Q),
+// key tips (Alt, F10), the thumbnails, the slide canvas and the notes, the
+// status bar, the compatibility bar for files in a foreign format; slide
+// shows full screen, with a presenter view (one window: desktop-ui does
+// not list the screens yet, goframework R146). It launches into a blank
+// deck (Q6), or opens the files given.
 //
 //	office-present-gui [--open file]            the daemon on this machine
 //	office-present-gui --daemon ws://host:50210/clients
