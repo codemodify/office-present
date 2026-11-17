@@ -84,8 +84,13 @@ func TestTitleBar(t *testing.T) {
 		}
 	}
 	cells := w.shell.Ribbon.CellRects()
-	if _, ok := cells["File"]; ok {
-		t.Fatal("the ribbon still has File")
+	// no backstage (the owner, 2026-11-15), but File is back as the look's
+	// own button dropping the title bar's file actions (goframework R296)
+	if w.ui.Ribbon.Backstage != nil {
+		t.Fatal("the GUI has a backstage")
+	}
+	if _, ok := cells["File"]; !ok || w.shell.Ribbon.FileMenu == nil || len(w.shell.Ribbon.FileMenu()) == 0 {
+		t.Fatal("the ribbon has no File button with the file actions")
 	}
 	if _, ok := cells["Advanced"]; ok {
 		t.Fatal("the ribbon still has the Advanced box")

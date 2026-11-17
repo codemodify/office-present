@@ -825,3 +825,8 @@ a span in the header; an empty cell no value; plain decimals). Limits
 ## 2026-11-16: Office XP is the default look (goframework R290)
 - The owner found the office apps' look unimpressive and chose Office XP (2001), with an original full-colour icon set used only with it. goframework's new pack `officexp` (desktop-ui-themes-officexp 564cfd3, Luna's controls and caption with Office XP's command bars, menus, tabs, combos and icons) is the light default: office-shared ui/look/light `LightPack` (fc1381f) for documents, sheets and present; the calculator's `lightPack` (1908e33). A theme the person picked in Settings › Appearance still wins. The ribbon reads as a menu bar over a docked command bar; its File button stays the accent fill (drawn here, not by the look).
 - The smoke drivers expect Office XP in Settings › Appearance; the four pre-try gates pass (2026-11-16).
+
+## 2026-11-17: each Office era's ribbon parts (goframework R296)
+- The ribbon's File button is back as the look's own application button (Office XP's File menu title by default; 2007's round button, 2010–2016's coloured File tab, 2021's word), dropping the title bar's file actions (`Ribbon.FileMenu = bar.FileMenu`; office-shared's titlebar.Bar.FileMenu). No key was added.
+- In the ribbon eras (2007 on) the title bar's file and edit buttons stand at its start (the quick access toolbar), 2016 has the Tell me box after the tabs instead of the Search button, 2021 a search box centred in the title bar; Office XP, the default, keeps the owner's order. The smoke drivers are unchanged (Office XP).
+- Zoom: no zoom (the slide is always fitted), so only the File button; 2007 on it is a slider between minus and plus.

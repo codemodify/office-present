@@ -109,6 +109,9 @@ func (thisRef *guiApp) newDeckWindow(session deckapi.Session) (*deckWindow, erro
 	w.shell.Ribbon.IconsOnly = true
 	thisRef.applyPrefs(app.Ribbon)
 	w.bar = w.titleBar()
+	// the ribbon's File button drops the title bar's file actions, drawn
+	// as the look's era drew it (goframework R296)
+	w.shell.Ribbon.FileMenu = w.bar.FileMenu
 	// no quick access row: Undo, Redo, Present and Search are the title
 	// bar's (the owner, 2026-11-15)
 	w.root = w.shell
