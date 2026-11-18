@@ -218,6 +218,16 @@ export function showMenu(anchor: HTMLElement, items: MenuItem[], byKey = true): 
 	else menu.tabIndex = -1, menu.focus();
 }
 
+// giveBack hands the keyboard back as a dialog closes: blurred, then
+// focused anew. Chrome restores focus to what had it before showModal but
+// leaves typed text going nowhere (sheets' editor took keydown and no
+// input after File › Open…, the pre-try gate 2026-11-17); a focus() on
+// what is already the active element does nothing, so blur first.
+function giveBack(before: Element | null): void {
+	(document.activeElement as HTMLElement | null)?.blur();
+	if (before instanceof HTMLElement && before.isConnected) before.focus();
+}
+
 // --- a dialog of the page's own ------------------------------------------------------------------
 
 /**
@@ -226,6 +236,7 @@ export function showMenu(anchor: HTMLElement, items: MenuItem[], byKey = true): 
  */
 export function showPanel(id: string, title: string, closed?: () => void): { dialog: HTMLDialogElement; body: HTMLElement } {
 	style();
+	const before = document.activeElement;
 	const dialog = document.createElement("dialog");
 	dialog.className = "om-dialog";
 	dialog.id = id;
@@ -244,6 +255,7 @@ export function showPanel(id: string, title: string, closed?: () => void): { dia
 	dialog.append(h3, body, buttons);
 	dialog.addEventListener("close", () => {
 		dialog.remove();
+		giveBack(before);
 		closed?.();
 	});
 	document.body.appendChild(dialog);
@@ -297,6 +309,7 @@ function follow(program: string): void {
 export function showSettings(program: string, title: string, general: HTMLElement, closed?: () => void): HTMLDialogElement {
 	style();
 	follow(program);
+	const before = document.activeElement;
 	const dialog = document.createElement("dialog");
 	dialog.className = "om-dialog";
 	dialog.id = "settings";
@@ -361,6 +374,7 @@ export function showSettings(program: string, title: string, general: HTMLElemen
 	dialog.append(h3, bar, general, appearance, buttons);
 	dialog.addEventListener("close", () => {
 		dialog.remove();
+		giveBack(before);
 		closed?.();
 	});
 	document.body.appendChild(dialog);
