@@ -844,3 +844,11 @@ The owner signed off the GUI; this round brought the terminal UI and the page to
 - Gate: e2e/smoke_test.go (Alt+F's menu, Settings, Export › PDF, New › Harbour) and e2e/smoke/vm.py (the TUI's Alt+F › Export › PDF; the page light, no note, its buttons, Alt+F's rows, Save as…, Export › PDF, Settings and Dark, the search). Tests tui/file_test.go TestFileMenu.
 - Owner questions: the TUI's title-bar buttons; the page's classic menu bar (none yet); Print in the TUI (none: Export's PDFs); Alt+F where a terminal's or browser's menu bar takes it.
 - The page's dialogs give the keyboard back as they close (filemenu.ts giveBack: Chrome left the restored focus deaf after a modal dialog, found in sheets' gate). Gate (parity6, 2026-11-17): PASS.
+
+## 2026-11-18: parity round 2 (the owner's rules for TUIs and WUIs)
+Table: the coordinating scratchpad's parity/office-present.md (Round 2).
+- **Keys:** the GUI's alone: New slide is Ctrl+M (Alt+M only where the terminal lacks the kitty protocol; Ctrl+Alt+M gone), Ctrl+Alt+A, Ctrl+F1; Escape starts no key tips. The page dropped Alt+N/W, Alt+PageDown/Up, Alt+F5 and captures Ctrl+F6, Ctrl+]/[ and Ctrl+F1.
+- **Ctrl+Q** still quits the TUI (kept, owner question).
+- TUI: no key hints, no status-line hints; the tab row's tools (Undo Redo Present Search Advanced Settings ×); **Print ▸** slides, handouts, notes pages (and Ctrl+P), each a dialog writing the PDF. Themes Light (default) and Dark.
+- The page: classic menu bar, × in the header. Still missing in the page: key tips and group launchers.
+- Root causes fixed: the e2e's Ctrl+M step waits for the deck loaded ("Slide 1/"); the TUI's close continuation was dropped by the mirror the daemon's state closed first (closeCall).

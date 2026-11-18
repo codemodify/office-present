@@ -5,16 +5,20 @@
 //
 // showMenu drops a menu under an element: Up and Down walk it, Right or
 // Enter open a submenu, Left or Escape close it, Enter runs a row, a
-// click outside closes it. showSettings is Settings: General (the app's)
-// and Appearance (the page's theme: light until one is picked, as the
-// GUI; kept in this browser). applyTheme puts the kept theme on the page
-// at start.
+// row's letter (its mnemonic, underlined) runs or opens it, a click
+// outside closes it; the classic menu bar (shell.ts) passes onSide, so
+// Left and Right on the top menu go to the bar's next menu. showSettings
+// is Settings: General (the app's) and Appearance (the page's theme:
+// Light, the default, or Dark; kept in this browser). applyTheme puts the
+// kept theme on the page at start.
 
 export interface MenuItem {
 	label?: string;
 	sub?: string; // a second line, muted (a template's description)
 	keys?: string; // the row's key, shown at its end
 	disabled?: boolean;
+	checked?: boolean; // a toggle's row: marked ✓ when on
+	mnemonic?: number; // the index in label of the row's letter, underlined
 	separator?: boolean;
 	run?: () => void;
 	submenu?: MenuItem[];
@@ -23,6 +27,7 @@ export interface MenuItem {
 const css = `
 .om-menu { position: fixed; z-index: 60; min-width: 220px; max-width: 420px; background: var(--panel); color: var(--text); border: 1px solid var(--line, var(--border)); border-radius: 6px; box-shadow: var(--shadow); padding: 4px 0; margin: 0; list-style: none; font-size: 13px; }
 .om-menu li { display: flex; gap: 16px; align-items: baseline; padding: 4px 14px; cursor: default; white-space: nowrap; }
+.om-menu li .om-check { width: 12px; flex: none; }
 .om-menu li .om-text { flex: 1; display: flex; flex-direction: column; }
 .om-menu li .om-sub { color: var(--muted); font-size: 12px; white-space: normal; }
 .om-menu li .om-keys { color: var(--muted); font-size: 12px; }
@@ -61,6 +66,7 @@ function style(): void {
 
 let open: HTMLUListElement[] = []; // the menus shown, the first the File menu
 let restore: HTMLElement | null = null;
+let side: ((by: number) => void) | undefined; // the menu bar's: Left and Right on the top menu
 
 function closeFrom(level: number): void {
 	for (const m of open.splice(level)) m.remove();
@@ -69,6 +75,7 @@ function closeFrom(level: number): void {
 		document.removeEventListener("keydown", menuKey, true);
 		restore?.focus();
 		restore = null;
+		side = undefined;
 	}
 }
 
@@ -87,7 +94,7 @@ function outside(event: MouseEvent): void {
 }
 
 function rows(menu: HTMLUListElement): HTMLLIElement[] {
-	return [...menu.querySelectorAll<HTMLLIElement>(":scope > li[role=menuitem]")];
+	return [...menu.querySelectorAll<HTMLLIElement>(":scope > li[role^=menuitem]")];
 }
 
 function activate(menu: HTMLUListElement, row: HTMLLIElement | undefined): void {
@@ -115,9 +122,11 @@ function menuKey(event: KeyboardEvent): void {
 			break;
 		case "ArrowRight":
 			if (at && (at as RowElement).items) choose(at, level, true);
+			else if (side) side(1);
 			break;
 		case "ArrowLeft":
 			if (level > 0) closeFrom(level);
+			else if (side) side(-1);
 			break;
 		case "Enter":
 		case " ":
@@ -129,14 +138,20 @@ function menuKey(event: KeyboardEvent): void {
 		case "Tab":
 			closeMenus();
 			break;
-		default:
-			return; // the page's own keys go on (none reach it while a menu is shown, but for these)
+		default: {
+			// a row's letter (its mnemonic) runs it, or opens its submenu
+			const letter = event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey ? event.key.toLowerCase() : "";
+			const hit = letter ? list.find((r) => (r as RowElement).letter === letter) : undefined;
+			if (!hit) return; // the page's own keys go on (none reach it while a menu is shown, but for these)
+			activate(menu, hit);
+			choose(hit, level, true);
+		}
 	}
 	event.preventDefault();
 	event.stopPropagation();
 }
 
-type RowElement = HTMLLIElement & { items?: MenuItem[]; run?: () => void };
+type RowElement = HTMLLIElement & { items?: MenuItem[]; run?: () => void; letter?: string };
 
 function choose(row: RowElement, level: number, byKey: boolean): void {
 	if (row.getAttribute("aria-disabled") === "true") return;
@@ -164,12 +179,28 @@ function place(items: MenuItem[], x: number, y: number, level: number): HTMLULis
 			menu.appendChild(li);
 			continue;
 		}
-		li.setAttribute("role", "menuitem");
+		li.setAttribute("role", item.checked === undefined ? "menuitem" : "menuitemcheckbox");
+		if (item.checked !== undefined) li.setAttribute("aria-checked", String(item.checked));
 		li.tabIndex = -1;
+		if (items.some((i) => i.checked !== undefined)) {
+			const check = document.createElement("span");
+			check.className = "om-check";
+			check.textContent = item.checked ? "✓" : "";
+			li.appendChild(check);
+		}
 		const text = document.createElement("span");
 		text.className = "om-text";
 		const label = document.createElement("span");
-		label.textContent = item.label ?? "";
+		const words = item.label ?? "";
+		const m = item.mnemonic;
+		if (m !== undefined && m >= 0 && m < words.length) {
+			const u = document.createElement("u");
+			u.textContent = words[m];
+			label.append(words.slice(0, m), u, words.slice(m + 1));
+			li.letter = words[m].toLowerCase();
+		} else {
+			label.textContent = words;
+		}
 		text.appendChild(label);
 		if (item.sub) {
 			const sub = document.createElement("span");
@@ -204,11 +235,17 @@ function place(items: MenuItem[], x: number, y: number, level: number): HTMLULis
 	return menu;
 }
 
-/** showMenu drops items under anchor (Alt+F, a click on File); byKey puts the keyboard on its first row. */
-export function showMenu(anchor: HTMLElement, items: MenuItem[], byKey = true): void {
+/**
+ * showMenu drops items under anchor (Alt+F, a click on File); byKey puts
+ * the keyboard on its first row; onSide (the menu bar's) takes Left and
+ * Right on the top menu (-1, 1).
+ */
+export function showMenu(anchor: HTMLElement, items: MenuItem[], byKey = true, onSide?: (by: number) => void): void {
 	style();
+	const keep = open.length > 0 ? restore : null; // a menu shown in place of another gives the keyboard back to the same
 	closeMenus();
-	restore = document.activeElement as HTMLElement | null;
+	restore = keep ?? document.activeElement as HTMLElement | null;
+	side = onSide;
 	const r = anchor.getBoundingClientRect();
 	const menu = place(items, r.left, r.bottom + 2, 0);
 	menu.setAttribute("aria-label", anchor.textContent ?? "Menu");
@@ -265,14 +302,14 @@ export function showPanel(id: string, title: string, closed?: () => void): { dia
 
 // --- the theme ---------------------------------------------------------------------------------
 
-/** Themes are what Appearance offers: light until one is picked (the GUI's rule). */
-export const themes: [string, string][] = [["light", "Light"], ["dark", "Dark"], ["system", "As the system (light or dark)"]];
+/** Themes are what Appearance offers: Light, the default, and Dark (the owner, 2026-11-18). */
+export const themes: [string, string][] = [["light", "Light"], ["dark", "Dark"]];
 
 function themeKey(program: string): string {
 	return `${program}-wui-theme`;
 }
 
-/** keptTheme is the theme picked in this browser, "light" when none. */
+/** keptTheme is the theme picked in this browser, "light" when none (or one no longer offered). */
 export function keptTheme(program: string): string {
 	try {
 		const kept = localStorage.getItem(themeKey(program)) ?? "";
@@ -283,20 +320,9 @@ export function keptTheme(program: string): string {
 	return "light";
 }
 
-const systemDark = window.matchMedia("(prefers-color-scheme: dark)");
-
 /** applyTheme draws the page in the theme kept (at start, and on a pick). */
 export function applyTheme(program: string): void {
-	const id = keptTheme(program);
-	const dark = id === "dark" || id === "system" && systemDark.matches;
-	document.documentElement.dataset.theme = dark ? "dark" : "light";
-}
-
-let followed = "";
-function follow(program: string): void {
-	if (followed) return;
-	followed = program;
-	systemDark.addEventListener("change", () => applyTheme(followed));
+	document.documentElement.dataset.theme = keptTheme(program);
 }
 
 // --- Settings -----------------------------------------------------------------------------------
@@ -306,9 +332,8 @@ function follow(program: string): void {
  * settings (general), and Appearance, the page's theme, applied at once
  * and kept in this browser; closed runs as it closes.
  */
-export function showSettings(program: string, title: string, general: HTMLElement, closed?: () => void): HTMLDialogElement {
+export function showSettings(program: string, _title: string, general: HTMLElement, closed?: () => void): HTMLDialogElement {
 	style();
-	follow(program);
 	const before = document.activeElement;
 	const dialog = document.createElement("dialog");
 	dialog.className = "om-dialog";
@@ -322,7 +347,7 @@ export function showSettings(program: string, title: string, general: HTMLElemen
 	const appearance = document.createElement("div");
 	const note = document.createElement("p");
 	note.className = "om-note";
-	note.textContent = `A theme picked here is this page's alone (kept in this browser) and applies at once. Until one is picked, ${title} is light.`;
+	note.textContent = "Kept in this browser.";
 	appearance.appendChild(note);
 	for (const [id, label] of themes) {
 		const row = document.createElement("label");
@@ -337,8 +362,7 @@ export function showSettings(program: string, title: string, general: HTMLElemen
 			} catch {
 				// not kept (a private window): applied all the same
 			}
-			const dark = id === "dark" || id === "system" && systemDark.matches;
-			document.documentElement.dataset.theme = dark ? "dark" : "light";
+			document.documentElement.dataset.theme = id;
 		});
 		row.append(radio, document.createTextNode(label));
 		appearance.appendChild(row);

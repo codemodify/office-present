@@ -88,7 +88,7 @@ func deckText(t *testing.T, s *service.Service, id string) string {
 
 // TestTypeSlidesUndo: a blank deck at launch; the title typed, a new
 // slide (Ctrl+M) with its body typed and bulleted reach the daemon;
-// Ctrl+Z undoes; Alt+A is Advanced, remembered in the daemon's settings.
+// Ctrl+Z undoes; Ctrl+Alt+A is Advanced, remembered in the daemon's settings.
 func TestTypeSlidesUndo(t *testing.T) {
 	d, app, s := start(t, 120, nil, false)
 	screen := shot(t, d, "tui-blank-basic")
@@ -119,7 +119,7 @@ func TestTypeSlidesUndo(t *testing.T) {
 	wait(t, d, "undo", func() bool {
 		return !strings.Contains(deckText(t, s, id), "- Salaries") && !app.current.mirror.Syncing()
 	})
-	d.Press("alt+a")
+	d.Press("ctrl+alt+a")
 	wait(t, d, "advanced", func() bool {
 		st, _ := s.State(context.Background())
 		return st.Settings.Advanced && app.ui.Ribbon.Layer() == commands.Advanced

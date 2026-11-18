@@ -45,14 +45,17 @@ minutes; the browser exchanges it for a session cookie
 - Each UI starts the daemon when it is not running, and launches into a
   blank deck (File > New has six themes: Plain, Harbour, Paper, Slate,
   Meadow, Ember; Design > Themes changes a deck's).
-- **Basic** shows a simple ribbon; **Advanced** (Ctrl+Alt+A, Alt+A in a
-  terminal) adds Transitions and Animations and every tool, remembered
-  across runs, with an optional classic menu bar. Alt+Q searches every
-  command; Alt+F (in the window) opens the File menu; Alt (F10 in a
-  terminal) shows key tips.
-- Ctrl+M adds a slide (Alt+M in a terminal, which works in every one;
-  Ctrl+Alt+M and Ctrl+M too where the terminal tells them from Enter),
-  Ctrl+D duplicates it; Tab walks a slide's shapes,
+- **Basic** shows a simple ribbon; **Advanced** (Ctrl+Alt+A) adds
+  Transitions and Animations and every tool, remembered across runs, with
+  an optional classic menu bar. Alt+Q searches every command; Alt+F opens
+  the File menu; Alt or F10 shows key tips (F10 in a terminal).
+- The terminal and the page take the window's keys alone. A terminal
+  without the kitty keyboard protocol can't send some (Ctrl+M, Ctrl+I,
+  Ctrl+H, Ctrl with a digit or a mark, Ctrl+Shift with a letter): there
+  they work on Alt with the same key (Alt+M adds a slide). A browser
+  keeps a few (Ctrl+N, Ctrl+W, Ctrl+Tab): the page's buttons do those. In
+  the terminal Ctrl+W closes the deck, the last one ending the program.
+- Ctrl+M adds a slide, Ctrl+D duplicates it; Tab walks a slide's shapes,
   Enter (or typing) edits one's text, Escape leaves it; arrows nudge a
   box, Ctrl+Up and Ctrl+Down move a slide.
 - F5 presents from the beginning, Shift+F5 from the current slide:

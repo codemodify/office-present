@@ -54,7 +54,7 @@ type App struct {
 
 // own are the UI's commands: their words, keys and icons; the hook runs.
 var own = []commands.Command{
-	{ID: "file.new", Label: "New", Keys: []string{"ctrl+n"}, WUIKeys: []string{"alt+n"}, Icon: "new"},
+	{ID: "file.new", Label: "New", Keys: []string{"ctrl+n"}, Icon: "new"},
 	{ID: "file.open", Label: "Open", Keys: []string{"ctrl+o"}, Icon: "open"},
 	{ID: "file.save", Label: "Save", Keys: []string{"ctrl+s"}, Icon: "save"},
 	{ID: "file.saveas", Label: "Save As", Keys: []string{"f12"}},
@@ -63,7 +63,7 @@ var own = []commands.Command{
 	{ID: "file.notespages", Label: "Export notes pages (PDF)", Keywords: []string{"pdf", "notes", "speaker"}},
 	{ID: "file.pictures", Label: "Export slides as pictures", Keywords: []string{"png", "svg", "images", "export"}},
 	{ID: "file.print", Label: "Print", Keys: []string{"ctrl+p"}, Icon: "print"},
-	{ID: "file.close", Label: "Close", Keys: []string{"ctrl+w"}, WUIKeys: []string{"alt+w"}},
+	{ID: "file.close", Label: "Close", Keys: []string{"ctrl+w"}},
 	{ID: "file.options", Label: "Options", Keywords: []string{"settings", "preferences"}},
 	{ID: "home.cut", Label: "Cut", Keys: []string{"ctrl+x"}, Icon: "cut"},
 	{ID: "home.copy", Label: "Copy", Keys: []string{"ctrl+c"}, Icon: "copy"},
@@ -84,10 +84,10 @@ var own = []commands.Command{
 	{ID: "view.preview", Label: "Preview", Toggle: true, Keywords: []string{"picture", "image", "kitty", "sixel"}},
 	{ID: "view.switchwindows", Label: "Switch Windows", Keywords: []string{"presentations", "decks", "tabs", "open files", "switch"},
 		Tip: "Show another open presentation"},
-	{ID: "view.nextwindow", Label: "Next presentation", Keys: []string{"ctrl+tab", "ctrl+f6"}, TUIKeys: []string{"ctrl+f6"}, WUIKeys: []string{"alt+pagedown"},
+	{ID: "view.nextwindow", Label: "Next presentation", Keys: []string{"ctrl+tab", "ctrl+f6"},
 		Keywords: []string{"tab", "window", "switch"}},
-	{ID: "view.previouswindow", Label: "Previous presentation", Keys: []string{"ctrl+shift+tab", "ctrl+shift+f6"}, TUIKeys: []string{"ctrl+shift+f6"},
-		WUIKeys: []string{"alt+pageup"}, Keywords: []string{"tab", "window", "switch"}},
+	{ID: "view.previouswindow", Label: "Previous presentation", Keys: []string{"ctrl+shift+tab", "ctrl+shift+f6"},
+		Keywords: []string{"tab", "window", "switch"}},
 	{ID: "view.menubar", Label: "Menu bar", Toggle: true, Layer: commands.Advanced, Keywords: []string{"classic", "menus"}},
 }
 
@@ -144,8 +144,8 @@ func Build(m func() *mirror.Mirror, hooks Hooks) (*App, error) {
 			continue
 		}
 		id := c.ID
-		made := &commands.Command{ID: id, Label: c.Label, Short: c.Short, Tip: c.Tip, Keys: c.Keys, TUIKeys: c.TUIKeys,
-			WUIKeys: c.WUIKeys, Icon: c.Icon, Layer: c.Layer, Keywords: c.Keywords, Toggle: c.Toggle,
+		made := &commands.Command{ID: id, Label: c.Label, Short: c.Short, Tip: c.Tip, Keys: c.Keys,
+			Icon: c.Icon, Layer: c.Layer, Keywords: c.Keywords, Toggle: c.Toggle,
 			Run: do(deckapi.EditInput{Command: id}),
 			Enabled: func() bool {
 				if !ready() {

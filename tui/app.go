@@ -32,12 +32,14 @@ type tuiApp struct {
 	ui        *appui.App
 	shell     *rtui.Shell
 	root      *ui.Flex
-	bars      *ui.Flex
-	canvas    *ui.Flex
-	status    *widgets.Label
-	files     []string
-	launched  bool
-	wanted    map[string]bool
+	// closingAll: the close button's run, each deck closed in turn
+	closingAll bool
+	bars       *ui.Flex
+	canvas     *ui.Flex
+	status     *widgets.Label
+	files      []string
+	launched   bool
+	wanted     map[string]bool
 	// asking is the newest password dialog
 	asking    *passwordPrompt
 	dismissed map[string]bool // compatibility bars dismissed
@@ -105,11 +107,16 @@ func (thisRef *tuiApp) build() ui.Widget {
 			}
 		}
 	}
+	// the GUI title bar's Present (from the beginning, F5) and Settings
+	thisRef.shell.More = []rtui.Tool{{Label: "Present", Short: "▶", Command: "slideshow.frombeginning"}}
+	thisRef.shell.Settings = thisRef.showSettings
+	thisRef.shell.Close = thisRef.closeAll // the window's close
 	thisRef.shell.Install(thisRef.app)
-	// Ctrl+Q quits, Ctrl+C only copies (the owner, 2026-11-15; as
-	// office-sheets): terminal-ui's app.quit takes Ctrl+Q for Ctrl+C
+	// Ctrl+Q quits, Ctrl+C only copies (the owner, 2026-11-15): kept until
+	// the owner decides whether the GUI gets it too (2026-11-18)
 	thisRef.app.Bind("app.quit", "ctrl+q")
-	thisRef.root = ui.Column(thisRef.shell, widgets.NewKeyHints())
+	// and no key hints: the GUI shows none (rule 5)
+	thisRef.root = ui.Column(thisRef.shell)
 	return thisRef.root
 }
 
@@ -285,17 +292,13 @@ func (thisRef *tuiApp) refresh() {
 	if s.Dirty {
 		dirty = " •"
 	}
-	layer := "Basic"
-	if thisRef.ui.Ribbon.Layer() == commands.Advanced {
-		layer = "Advanced"
-	}
 	line := title + dirty
 	if m.Ready() {
 		e := m.Editor
 		line += "   Slide " + strconv.Itoa(e.Index()+1) + "/" + strconv.Itoa(e.Count()) + "   " + e.Slide().Layout()
 		thisRef.ui.Refresh()
 	}
-	thisRef.status.SetText(line + "   " + layer + "   Alt+M new slide   F5 present   Alt+Q search")
+	thisRef.status.SetText(line)
 }
 
 func moreOf(lines []string) string {
@@ -358,6 +361,30 @@ func (thisRef *tuiApp) call(call func(ctx context.Context) error, done func()) {
 		err := call(context.Background())
 		thisRef.app.Do(func() { finish(err) })
 	}()
+}
+
+// closeCall closes a session after its mirror sent its edits, the close
+// itself not through the mirror: the daemon's state telling the session
+// gone closes the mirror, which then drops what it was to run after (the
+// next deck shown, the program ended; the close button's run stopped
+// halfway in the e2e smoke).
+func (thisRef *tuiApp) closeCall(m *mirror.Mirror, call func(ctx context.Context) error, done func()) {
+	m.Call(func(context.Context) error { return nil }, func(err error) {
+		if err != nil {
+			thisRef.notify(mirror.ErrorText(err), widgets.Failure)
+			return
+		}
+		go func() {
+			err := call(context.Background())
+			thisRef.app.Do(func() {
+				if err != nil {
+					thisRef.notify(mirror.ErrorText(err), widgets.Failure)
+					return
+				}
+				done()
+			})
+		}()
+	})
 }
 
 func (thisRef *tuiApp) want(id string) {
@@ -455,6 +482,7 @@ func (thisRef *tuiApp) hooks() appui.Hooks {
 			"file.handouts":           func() { thisRef.exportPDF(3, false) },
 			"file.notespages":         func() { thisRef.exportPDF(0, true) },
 			"file.pictures":           thisRef.exportPictures,
+			"file.print":              func() { thisRef.printDialog("slides") },
 			"file.close":              thisRef.closeDeck,
 			"file.options":            thisRef.showSettings,
 			"home.cut":                withView((*slideView).cut),
@@ -650,7 +678,7 @@ func (thisRef *tuiApp) closeDeck() {
 	}
 	id := m.Session.ID
 	closeIt := func(discard bool) {
-		thisRef.call(func(ctx context.Context) error {
+		thisRef.closeCall(m, func(ctx context.Context) error {
 			_, err := thisRef.api.Close(ctx, deckapi.CloseInput{Session: id, Discard: discard})
 			return err
 		}, func() {
@@ -662,6 +690,9 @@ func (thisRef *tuiApp) closeDeck() {
 			for _, s := range thisRef.state.Sessions {
 				if s.ID != id {
 					thisRef.showDeck(s)
+					if thisRef.closingAll {
+						thisRef.closeDeck()
+					}
 					return
 				}
 			}
@@ -675,11 +706,26 @@ func (thisRef *tuiApp) closeDeck() {
 	widgets.Confirm(thisRef.app, "Present", "Save changes to “"+m.Session.Title+"”?", []string{"Save", "Don't save", "Cancel"}, func(i int) {
 		switch i {
 		case 0:
+			thisRef.closingAll = false
 			thisRef.save()
 		case 1:
 			closeIt(true)
+		default:
+			thisRef.closingAll = false
 		}
 	})
+}
+
+// closeAll is the close button (the GUI's window closed): every deck
+// closed in turn, asking about each changed one (Cancel stops), then the
+// program ends.
+func (thisRef *tuiApp) closeAll() {
+	if thisRef.m() == nil {
+		thisRef.app.Quit()
+		return
+	}
+	thisRef.closingAll = true
+	thisRef.closeDeck()
 }
 
 func (thisRef *tuiApp) insertLink() {

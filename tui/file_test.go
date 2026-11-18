@@ -34,7 +34,7 @@ func TestFileMenu(t *testing.T) {
 			}
 		}
 	}
-	if want := []string{"New", "Open…", "Save", "Save as…", "Export", "", "Settings…"}; !slices.Equal(titles, want) {
+	if want := []string{"New", "Open…", "Save", "Save as…", "Export", "Print", "", "Settings…"}; !slices.Equal(titles, want) {
 		t.Fatalf("rows %q, want %q", titles, want)
 	}
 	d.Press("alt+f")
@@ -46,6 +46,27 @@ func TestFileMenu(t *testing.T) {
 	d.Press("escape")
 	d.Advance(100 * time.Millisecond)
 	d.Settle()
+	// Print ▸ handouts: the PDF a viewer prints, a terminal having no
+	// printer (as office-sheets' TUI)
+	for _, it := range app.shell.Ribbon.FileMenu() {
+		if it.Title == "Print" {
+			if len(it.Submenu) != 3 || !strings.HasPrefix(it.Submenu[1].Title, "Print handouts") {
+				t.Fatalf("Print %+v", it.Submenu)
+			}
+			it.Submenu[1].Run()
+		}
+	}
+	d.Settle()
+	if screen := shot(t, d, "tui-print"); !strings.Contains(screen, "the handouts") || !strings.Contains(screen, "Export as PDF…") {
+		t.Fatalf("Print handouts:\n%s", screen)
+	}
+	pdf := filepath.Join(t.TempDir(), "handouts.pdf")
+	d.Press("enter") // the dialog's first button, Export as PDF…
+	d.Settle()
+	d.Press("end", "ctrl+u")
+	d.Type(pdf)
+	d.Press("enter")
+	wait(t, d, "the handouts printed", func() bool { _, err := os.Stat(pdf); return err == nil })
 	for _, it := range app.shell.Ribbon.FileMenu() {
 		if it.Title == "Settings…" {
 			it.Run()

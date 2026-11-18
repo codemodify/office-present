@@ -1,8 +1,8 @@
 // Command office-present-tui is office-present's terminal UI, on
 // goframework's terminal-ui (office-ux.md 5.7): the decks office-presentd
 // owns, in a terminal or over SSH, with the same ribbon and commands as
-// the desktop UI drawn in cells (F10 or Escape then a letter for key
-// tips, Alt+Q to search, Alt+A for Advanced), the slides as an outline
+// the desktop UI drawn in cells, with its keys (F10 for key tips, Alt+Q
+// to search, Ctrl+Alt+A for Advanced), the slides as an outline
 // beside the shown slide's frames and its notes. It presents too (Q13):
 // the slides drawn as pictures where the terminal shows them (kitty's
 // protocol, sixel, iTerm2's), else their text laid out in cells, titles

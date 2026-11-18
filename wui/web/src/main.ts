@@ -7,7 +7,9 @@
 // its undo history. A shape's text is edited in place (the daemon's
 // blocks drawn as DOM text over the shape), the notes under the slide.
 // The ribbon is PowerPoint's (Basic and Advanced, Ctrl+Alt+A, remembered
-// for every UI), with the browsers' kept keys given Alt substitutes (9.5).
+// for every UI), with the classic menu bar in Advanced as an option. The
+// keys are the GUI's alone (the owner, 2026-11-18): those a browser keeps
+// (Ctrl+N, Ctrl+W, Ctrl+Tab) have no substitute, the buttons do them.
 //
 // Presenting: F5 shows the daemon's show full screen (the slides as
 // pictures the daemon draws); the presenter view (#presenter/<session>)
@@ -27,6 +29,7 @@ import {
 import type { Block, EditInput, OpenInput, Place, Presentations, Run, Session, Shape, Show, State, Template, Text, View } from "./deckapi.ts";
 import { endOf, placeSelection, render, selectionOf } from "./editor.ts";
 import { applyTheme, closeMenus, menuShown, showMenu, showPanel, showSettings, type MenuItem } from "./filemenu.ts";
+import { menuBarKey, setMenuBar, setupCollapse, tabKeys, toggleCollapsed, type BarItem, type BarTab } from "./shell.ts";
 
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
 const stage = $("stage");
@@ -730,6 +733,8 @@ function keyName(event: KeyboardEvent): string {
 	if (key === " ") key = "space";
 	if (key === "+") key = "=";
 	if (event.code.startsWith("Digit")) key = event.code.slice(5);
+	if (event.code === "BracketRight") key = "]";
+	if (event.code === "BracketLeft") key = "[";
 	const parts: string[] = [];
 	if (event.ctrlKey || event.metaKey) parts.push("ctrl");
 	if (event.altKey) parts.push("alt");
@@ -738,7 +743,8 @@ function keyName(event: KeyboardEvent): string {
 	return parts.join("+");
 }
 
-// keys are the editor's shortcuts (9.1, 9.4, with 9.5's substitutes).
+// keys are the editor's shortcuts: the GUI's (9.1, 9.4; the owner,
+// 2026-11-18), captured from the browser.
 const keys: Record<string, () => void> = {
 	"ctrl+b": () => edit("home.bold"),
 	"ctrl+i": () => edit("home.italic"),
@@ -753,20 +759,22 @@ const keys: Record<string, () => void> = {
 	"ctrl+m": () => edit(CommandNewSlide),
 	"ctrl+d": () => edit("home.duplicate"),
 	"ctrl+k": () => insertLink(),
+	"ctrl+]": () => edit("arrange.forward"),
+	"ctrl+shift+]": () => edit("arrange.front"),
+	"ctrl+[": () => edit("arrange.backward"),
+	"ctrl+shift+[": () => edit("arrange.back"),
 	"ctrl+s": () => save(),
 	"f12": () => saveAs(),
 	"ctrl+o": () => showOpen(),
-	"alt+n": () => newDeck(""),
-	"alt+w": () => void closeDeck(),
-	"alt+pagedown": () => stepDeck(1),
-	"alt+pageup": () => stepDeck(-1),
+	"ctrl+f6": () => stepDeck(1),
+	"ctrl+shift+f6": () => stepDeck(-1),
 	"ctrl+p": () => printPDF(0, false),
 	"ctrl+alt+a": () => setAdvanced(!state?.settings.advanced),
+	"ctrl+f1": () => toggleCollapsed(),
 	"alt+f": () => showFileMenu(),
 	"alt+q": () => search(),
 	"f5": () => present(-1),
 	"shift+f5": () => present(slide),
-	"alt+f5": () => openPresenter(),
 	"pagedown": () => goTo(slide + 1),
 	"pageup": () => goTo(slide - 1),
 };
@@ -864,6 +872,7 @@ document.addEventListener("keydown", (event) => {
 		showKeys(event, name);
 		return;
 	}
+	if (menuBarKey(event)) return; // Alt and a menu's letter: the classic menu bar's
 	if (menuShown() || document.querySelector("dialog.om-dialog[open]")) return; // a menu's or a dialog's
 	const inText = !!editing || document.activeElement === notesText;
 	if (name === "escape" && editing) {
@@ -1200,7 +1209,7 @@ function title(s: string): string {
 	return s.charAt(0).toUpperCase() + s.slice(1).replace("-", " ");
 }
 
-function groups(): Item[][] {
+function groups(of: string = tab): Item[][] {
 	const has = () => !!current && !!view;
 	const textHere = () => !!editing || document.activeElement === notesText || selected.length === 1;
 	const mark = (id: string, label: string, t: string, cls: string, basic = true): Item =>
@@ -1209,7 +1218,7 @@ function groups(): Item[][] {
 	const box = () => selected.length === 1 && view?.shapes?.[selected[0]]?.kind !== "slot";
 	const formattable = () => selected.some((i) => view?.shapes?.[i]?.kind === "box");
 	const info = () => view?.slides?.[slide];
-	switch (tab) {
+	switch (of) {
 		case "home":
 			return [
 				[{ id: "home.paste", label: "Paste", title: "Paste (Ctrl+V)", basic: true, run: () => toast("Paste with Ctrl+V: browsers keep the clipboard to the keyboard") }],
@@ -1274,14 +1283,16 @@ function groups(): Item[][] {
 			return [
 				[{ id: "slideshow.frombeginning", label: "From beginning", title: "From beginning (F5)", basic: true, run: () => present(-1), enabled: has },
 					{ id: "slideshow.fromcurrent", label: "From current", title: "From current slide (Shift+F5)", basic: true, run: () => present(slide), enabled: has }],
-				[{ id: "slideshow.presenter", label: "Presenter view", title: "Presenter view in a new window, or on a phone (Alt+F5)", basic: true, run: openPresenter, enabled: has },
+				[{ id: "slideshow.presenter", label: "Presenter view", title: "Presenter view in a new window, or on a phone", basic: true, run: openPresenter, enabled: has },
 					{ id: "slideshow.hide", label: "Hide slide", basic: true, run: () => edit("slideshow.hide"), checked: () => !!info()?.hidden, enabled: has }],
 			];
 		case "view":
 			return [
 				[{ id: "view.normal", label: "Normal", basic: true, run: () => setSorter(false), checked: () => !sorter, enabled: has },
 					{ id: "view.sorter", label: "Slide sorter", basic: true, run: () => setSorter(true), checked: () => sorter, enabled: has }],
-				[{ id: "view.switchwindows", label: "Switch Windows", title: "Show another open presentation (Alt+PageDown, Alt+PageUp)", basic: true, run: () => switchWindows(), enabled: () => (state?.sessions?.length ?? 0) > 1 }],
+				[{ id: "view.switchwindows", label: "Switch Windows", title: "Show another open presentation (Ctrl+F6, Ctrl+Shift+F6)", basic: true, run: () => switchWindows(), enabled: () => (state?.sessions?.length ?? 0) > 1 },
+					{ id: "view.menubar", label: "Menu bar", title: "The classic menu bar above the ribbon", run: () => setMenuBarOption(!state?.settings.menuBar),
+						checked: () => !!state?.settings.menuBar, enabled: () => !!state }],
 			];
 	}
 	return [];
@@ -1385,13 +1396,7 @@ function renderRibbon(): void {
 				select.addEventListener("change", () => {
 					const value = select.value;
 					select.value = "";
-					if (!value) return;
-					if (item.pick) item.pick(value);
-					else if (item.id === "newslide") edit(CommandNewSlide, { text: value });
-					else if (item.id === "layout") edit(CommandLayout, { text: value });
-					else if (item.id === "shape") edit(CommandShape, { text: value });
-					else if (item.id === "table") edit(CommandTable, { text: value });
-					else if (item.id === "chart") edit(CommandChart, { text: value });
+					if (value) choose(item, value);
 				});
 				element.appendChild(select);
 				continue;
@@ -1417,6 +1422,17 @@ function renderRibbon(): void {
 		ribbon.appendChild(element);
 	}
 	renderTabs();
+	renderMenuBar();
+}
+
+// choose runs a drop-down's choice (the ribbon's select, the menu bar's row).
+function choose(item: Item, value: string): void {
+	if (item.pick) item.pick(value);
+	else if (item.id === "newslide") edit(CommandNewSlide, { text: value });
+	else if (item.id === "layout") edit(CommandLayout, { text: value });
+	else if (item.id === "shape") edit(CommandShape, { text: value });
+	else if (item.id === "table") edit(CommandTable, { text: value });
+	else if (item.id === "chart") edit(CommandChart, { text: value });
 }
 
 for (const button of document.querySelectorAll<HTMLElement>("nav.tabs [data-tab]")) {
@@ -1424,6 +1440,63 @@ for (const button of document.querySelectorAll<HTMLElement>("nav.tabs [data-tab]
 		tab = button.dataset.tab ?? "home";
 		renderRibbon();
 	});
+}
+setupCollapse("office-present", $("ribbon"), $("tabs"));
+
+// --- the classic menu bar (an Advanced option, the GUI's: ribbon.Menus()) ---------------------
+//
+// A menu per tab, its groups parted by separators; a drop-down's choices
+// as a submenu, a box (font, size) as "Label…" focusing it on its tab.
+
+const tabNames: [string, string][] = [["home", "Home"], ["insert", "Insert"], ["design", "Design"], ["transitions", "Transitions"],
+	["animations", "Animations"], ["slideshow", "Slide Show"], ["view", "View"]];
+
+// itemWords are an item's full words: a short label's from its title ("B": "Bold").
+function itemWords(item: Item): string {
+	const label = item.label.replace(/…$/, "");
+	if (label.length > 2 || !item.title) return label;
+	return item.title.replace(/ \(.*$/, "");
+}
+
+// itemKey is the GUI key the item's title names, if a tab can take it.
+function itemKey(item: Item): string | undefined {
+	const named = /\(((?:Ctrl|Alt|Shift|F\d)[^),;:]*)\)/.exec(item.title ?? "")?.[1];
+	if (!named) return undefined;
+	return tabKeys([named.toLowerCase()]).length > 0 ? named : undefined;
+}
+
+function barTabs(): BarTab[] {
+	return tabNames.map(([id, label]) => ({
+		label,
+		groups: () => groups(id).map((group) => group.map((item): BarItem => {
+			const disabled = item.enabled ? !item.enabled() : !current;
+			if (item.options) {
+				return { label: item.label, box: true, disabled, run: () => {
+					tab = id;
+					renderRibbon();
+					$("ribbon").querySelector<HTMLElement>(`select[data-id="${item.id}"]`)?.focus();
+				} };
+			}
+			if (item.choices) {
+				return { label: itemWords(item), disabled, rows: item.choices.map((c) => ({ label: c.label, run: () => choose(item, c.value) })) };
+			}
+			return { label: itemWords(item), keys: itemKey(item), checked: item.checked?.(), disabled, run: () => item.run() };
+		})),
+	}));
+}
+
+function renderMenuBar(): void {
+	setMenuBar($("menubar"), state?.settings.advanced && state.settings.menuBar ? barTabs : null);
+}
+
+// setMenuBarOption turns the classic menu bar on or off (Settings, View ›
+// Menu bar), kept in the daemon's settings for every UI.
+function setMenuBarOption(on: boolean): void {
+	if (!api || !state) return;
+	const settings = { ...state.settings, menuBar: on };
+	state.settings = settings;
+	renderRibbon();
+	api.SetSettings(settings).catch(failed);
 }
 $("file-tab").addEventListener("click", (event) => showFileMenu(event.detail === 0));
 $("present").addEventListener("click", () => present(-1));
@@ -1458,7 +1531,7 @@ function renderSessions(): void {
 $("sessions").addEventListener("change", (event) => showDeck((event.target as HTMLSelectElement).value));
 
 // stepDeck shows the next open deck (by 1) or the previous (-1):
-// Alt+PageDown and Alt+PageUp (the browser keeps Ctrl+Tab).
+// Ctrl+F6 and Ctrl+Shift+F6 (the browser keeps Ctrl+Tab).
 function stepDeck(by: number): void {
 	const sessions = state?.sessions ?? [];
 	if (sessions.length < 2) return;
@@ -1862,7 +1935,7 @@ function search(): void {
 		"save": save, "save as": () => saveAs(), "export pdf": () => download("pdf"), "handouts": () => download("pdf", 3),
 		"notes pages": () => download("pdf", 0, true), "export picture": () => download("png"), "print": () => printPDF(0, false),
 		"new": () => newDeck(""), "open": () => showOpen(), "settings": () => settings(), "close": closeDeck,
-		"advanced": () => setAdvanced(!state?.settings.advanced), "undo": () => undoRedo(true), "redo": () => undoRedo(false),
+		"advanced": () => setAdvanced(!state?.settings.advanced), "menu bar": () => setMenuBarOption(!state?.settings.menuBar), "undo": () => undoRedo(true), "redo": () => undoRedo(false),
 	};
 	for (const t of templates) names["theme " + t.title.toLowerCase()] = () => edit(CommandTheme, { text: t.id });
 	// a dialog, the GUI's search: the commands found as typed, Up and Down
@@ -1936,7 +2009,7 @@ function search(): void {
 // Settings.
 
 function newItems(): MenuItem[] {
-	const items: MenuItem[] = [{ label: "Blank presentation", keys: "Alt+N", run: () => newDeck("") }];
+	const items: MenuItem[] = [{ label: "Blank presentation", run: () => newDeck("") }];
 	if (templates.length > 0) items.push({ separator: true });
 	for (const t of templates) items.push({ label: t.title, sub: t.description, run: () => newDeck(t.id) });
 	return items;
@@ -2003,7 +2076,7 @@ function renderQuick(): void {
 	if (quick.childElementCount === 0) {
 		const has = () => !!session();
 		quick.append(
-			quickButton("New ▾", "New presentation from a template (Alt+N: a blank one)", (b) => showMenu(b, newItems(), false)),
+			quickButton("New ▾", "New presentation, blank or from a template", (b) => showMenu(b, newItems(), false)),
 			quickButton("Open", "Open (Ctrl+O)", () => showOpen()),
 			quickButton("Save", "Save (Ctrl+S); Save as: F12", () => save(), has),
 			quickButton("Export ▾", "Export a copy", (b) => showMenu(b, exportItems(), false), has),
@@ -2014,10 +2087,13 @@ function renderQuick(): void {
 	}
 	for (const button of quick.querySelectorAll<HTMLButtonElement & { enabled?: () => boolean }>("button")) button.disabled = !(button.enabled?.() ?? true);
 	$("advancedButton").setAttribute("aria-pressed", String(!!state?.settings.advanced));
+	($("closeButton") as HTMLButtonElement).disabled = !session();
 }
 
 $("advancedButton").addEventListener("click", () => setAdvanced(!state?.settings.advanced));
 $("settingsButton").addEventListener("click", () => settings());
+// the GUI tab's ×: Close (the browser keeps Ctrl+W)
+$("closeButton").addEventListener("click", () => void closeDeck());
 $("searchButton").addEventListener("click", () => search());
 
 // Open… (Ctrl+O): a file from this computer, or one the daemon can reach.
@@ -2072,6 +2148,7 @@ function settings(): void {
 		general.appendChild(row);
 	};
 	check("settingsAdvanced", "Advanced: the full ribbon, every tool (Ctrl+Alt+A)", !!state.settings.advanced, (on) => setAdvanced(on));
+	check("settingsMenuBar", "A classic menu bar above the ribbon (in Advanced)", !!state.settings.menuBar, (on) => setMenuBarOption(on));
 	check("settingsPresenter", "Presenter view when a slide show starts (notes, next slide, timer)", !!state.settings.presenter, (on) => {
 		if (!api || !state) return;
 		const next = { ...state.settings, presenter: on };

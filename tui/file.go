@@ -16,9 +16,8 @@ import (
 // in cells, no backstage (the owner, 2026-11-15/17): New ▸ (Blank, then
 // the templates), Open…, Save, Save as…, Export ▸ (PDF, handouts, notes
 // pages, every slide as a picture, then every format a copy can be saved
-// in), Settings…. Printing is the GUI's (the system's print dialog): no
-// Print row here; Export's PDFs are what it prints. The open decks are
-// the switcher's (Ctrl+F6).
+// in), Print ▸ (slides, handouts, notes pages: printDialog), Settings….
+// The open decks are the switcher's (Ctrl+F6).
 func (thisRef *tuiApp) fileMenu() rtui.FileOptions {
 	return rtui.FileOptions{
 		Registry: thisRef.ui.Registry,
@@ -39,8 +38,14 @@ func (thisRef *tuiApp) fileMenu() rtui.FileOptions {
 			}
 			return out
 		},
-		Export:   thisRef.export,
-		Settings: thisRef.showSettings,
+		Export: thisRef.export,
+		// the GUI's Print menu (gui/titlebar.go)
+		Prints: func() []rtui.Choice {
+			return []rtui.Choice{{ID: "slides", Title: "Print slides"}, {ID: "handouts", Title: "Print handouts (3 slides a page, room for notes)"},
+				{ID: "notes", Title: "Print notes pages"}}
+		},
+		PrintWhat: thisRef.printDialog,
+		Settings:  thisRef.showSettings,
 	}
 }
 
@@ -99,7 +104,7 @@ func (thisRef *tuiApp) export(id string) {
 // program's theme.
 func (thisRef *tuiApp) showSettings() {
 	settings := thisRef.state.Settings
-	layer := widgets.NewCheckbox("Advanced: the full ribbon, every tool (Alt+A)", settings.Advanced, func(on bool) {
+	layer := widgets.NewCheckbox("Advanced: the full ribbon, every tool (Ctrl+Alt+A)", settings.Advanced, func(on bool) {
 		if on {
 			thisRef.ui.Ribbon.SetLayer(commands.Advanced)
 		} else {
@@ -131,4 +136,35 @@ func ThemeFile() string {
 		return ""
 	}
 	return filepath.Join(places.Config, themeFileName)
+}
+
+// printDialog is Print (Ctrl+P: the slides; File's Print ▸ the slides,
+// handouts or notes pages): the GUI prints through the system's print
+// dialog; a terminal has no printer, so the deck is written as the PDF
+// the GUI prints, for a PDF viewer to print (as office-sheets' TUI does).
+func (thisRef *tuiApp) printDialog(what string) {
+	if thisRef.m() == nil {
+		return
+	}
+	words := map[string]string{"slides": "the slides", "handouts": "the handouts (3 slides a page)", "notes": "the notes pages"}[what]
+	if words == "" {
+		what, words = "slides", "the slides"
+	}
+	note := widgets.NewLabel("A terminal has no printer: export " + words + " as a PDF, laid out as printed, and print it from a PDF viewer.")
+	note.SetWrap(true)
+	var dialog *widgets.Dialog
+	export := widgets.NewButton("Export as PDF…", func() {
+		dialog.Close()
+		switch what {
+		case "handouts":
+			thisRef.exportPDF(3, false)
+		case "notes":
+			thisRef.exportPDF(0, true)
+		default:
+			thisRef.exportPDF(0, false)
+		}
+	})
+	export.SetName("print-pdf")
+	dialog = widgets.ShowDialog(thisRef.app, "Print", note, export, widgets.NewButton("Cancel", func() { dialog.Close() }))
+	dialog.SetWidth(ui.Cells(64))
 }
