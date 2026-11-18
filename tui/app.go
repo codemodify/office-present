@@ -112,9 +112,9 @@ func (thisRef *tuiApp) build() ui.Widget {
 	thisRef.shell.Settings = thisRef.showSettings
 	thisRef.shell.Close = thisRef.closeAll // the window's close
 	thisRef.shell.Install(thisRef.app)
-	// Ctrl+Q quits, Ctrl+C only copies (the owner, 2026-11-15): kept until
-	// the owner decides whether the GUI gets it too (2026-11-18)
-	thisRef.app.Bind("app.quit", "ctrl+q")
+	// Ctrl+Q quits, Ctrl+C only copies (the owner, 2026-11-15; Ctrl+Q kept,
+	// 2026-11-18), and Alt+X, every TUI's quit (the owner, 2026-11-18)
+	thisRef.app.Bind("app.quit", "ctrl+q", rtui.QuitKey)
 	// and no key hints: the GUI shows none (rule 5)
 	thisRef.root = ui.Column(thisRef.shell)
 	return thisRef.root

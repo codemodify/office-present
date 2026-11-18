@@ -1,6 +1,7 @@
 package main
 
 import (
+	"goframework.io/terminal-ui/uitest"
 	"strings"
 	"testing"
 )
@@ -23,8 +24,11 @@ func TestKeys(t *testing.T) {
 	d.Press("ctrl+m")
 	wait(t, d, "a new slide by Ctrl+M", func() bool { return app.current.mirror.Editor.Count() == before+1 })
 	for _, c := range d.App.Commands() {
-		if c.Name == "app.quit" && (len(c.Keys) != 1 || c.Keys[0] != "ctrl+q") {
-			t.Fatalf("app.quit keys %v (Ctrl+Q kept, the owner's question)", c.Keys)
+		if c.Name == "app.quit" && strings.Join(c.Keys, " ") != "ctrl+q alt+x" {
+			t.Fatalf("app.quit keys %v (Ctrl+Q kept and Alt+X, the owner 2026-11-18)", c.Keys)
+		}
+		if (c.Name == "app.redraw" || c.Name == "app.suspend") && len(c.Keys) > 0 {
+			t.Fatalf("%s keeps the terminal's own %v", c.Name, c.Keys)
 		}
 		for _, k := range c.Keys {
 			if k == "alt+m" || k == "alt+a" || k == "ctrl+alt+m" {
@@ -36,5 +40,29 @@ func TestKeys(t *testing.T) {
 		if tip.At.Quick > 0 {
 			t.Fatalf("a quick access key tip %q", tip.Text)
 		}
+	}
+}
+
+// TestAltXQuits: Alt+X quits the terminal UI from the slide (the owner,
+// 2026-11-18: every TUI's quit; no GUI key of the app takes it), as
+// Ctrl+Q; Ctrl+C does not.
+func TestAltXQuits(t *testing.T) {
+	d, _, _ := start(t, 160, nil, false)
+	d.Press("ctrl+c")
+	d.Settle()
+	if quit(d) {
+		t.Fatal("Ctrl+C quit")
+	}
+	d.Press("alt+x")
+	d.Wait(func() bool { return quit(d) })
+}
+
+// quit tells the terminal UI has ended.
+func quit(d *uitest.Driver) bool {
+	select {
+	case <-d.App.Done():
+		return true
+	default:
+		return false
 	}
 }

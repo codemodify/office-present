@@ -862,3 +862,10 @@ Table: the coordinating scratchpad's parity/office-present.md (Round 3).
 - TUI: Slide Show › Set Up Slide Show (this terminal, Presenter view, another terminal's --presenter) and Presenter View, both missing before (the setting did nothing in a show). Test TestPresenterInTheShow.
 - Gate: e2e/smoke/vm.py (key tips by Alt and F10, H I a new slide, Cut on a drawn rectangle and Undo, Set Up and Presenter View, the show in the presenter view and V, the registry's search, Layouts once in the menu bar).
 - Checks: go test -race ./...; vet on linux, windows, darwin, freebsd. Pre-try gate: office-r3 failed at the gate's own vm.py (a name, `shapes`, shadowed a helper: fixed), office-r3b PASS.
+
+## 2026-11-18: parity round 3b (the owner's answers to round 2's questions)
+- **Alt+X quits the TUI** (the owner's answer 1, in every TUI): app.quit is Ctrl+Q (kept, answer 2) and Alt+X (office-shared `rtui.QuitKey`); the tab row's × stays (answer 16). No GUI key takes Alt+X (the registry, Alt+F/Alt+Q, the menu bar's mnemonics). Test TestAltXQuits.
+- **Terminal-only keys gone** (answer 6): office-shared's Shell.Install unbinds terminal-ui's redraw (Ctrl+L), suspend (Ctrl+Z) and Ctrl+C quit; only the GUI's keys, Alt+X and the Alt stand-ins in terminals without the kitty protocol remain.
+- **The page's Search button** (answer 18): "Search", tip "Search commands (Alt+Q)", as the GUI's button (an icon with that tip: the key only in the tip).
+- No change (as implemented): the page's table buttons act on the selected table's last cell (19), × in the TUI and page (16).
+- Gate: e2e/smoke/vm.py: the page's Search label and tip; the TUI: Ctrl+C does not quit, Alt+X does, the daemon and page go on. go test -race ./...; vet on linux, windows, darwin, freebsd. Pre-try gate (office-r3c): PASS.

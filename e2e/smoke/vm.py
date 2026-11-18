@@ -674,6 +674,8 @@ def smoke(s):
         s.check(not page.eval("document.body.innerText.includes('This is the simple view')"), "no first-run note")
         quick = page.eval("[...document.querySelectorAll('#quick button')].map(b => b.textContent)")
         s.check(quick == ["New ▾", "Open", "Save", "Export ▾", "Print ▾", "Undo", "Redo"], "the title bar's buttons, the GUI's order", quick)
+        search = page.eval("[document.querySelector('#searchButton').textContent, document.querySelector('#searchButton').title]")
+        s.check(search == ["Search", "Search commands (Alt+Q)"], "Search as the GUI's button (its key in the tip alone)", search)
     with s.step("web: Alt+F drops the File menu, the GUI's rows (no backstage)"):
         page.key("f", modifiers=1)
         page.wait("the File menu", "!!document.querySelector('.om-menu')")
@@ -811,6 +813,13 @@ def smoke(s):
         page.wait("the show ended", "document.querySelector('#show').hidden")
     with s.step("web: no console error or uncaught exception all along"):
         page.check_errors()
+    with s.step("TUI: Ctrl+C does not quit (terminal-only keys gone); Alt+X quits, the daemon and page go on"):
+        tui.key("c", mods=("ctrl",))
+        time.sleep(0.5)
+        s.check(tui.alive() and tui.windows(), "Ctrl+C does not quit")
+        tui.key("x", mods=("alt",))
+        s.wait("the terminal UI ended", lambda: not tui.alive() or not tui.windows(), timeout=10)
+        page.wait("the page still serves the decks", "document.querySelectorAll('#sessions option').length >= 1", timeout=10)
 
     with s.step("GUI: closing the window asks about the unsaved changes, or closes"):
         close = next(n for n in gui.tree() if n["name"] == "Close" and n["role"] == "button" and n["box"][1] < 40)
