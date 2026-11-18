@@ -82,13 +82,17 @@ func (thisRef *tuiApp) build() ui.Widget {
 		panic(err) // the ribbon's description is the app's own: a test fails first
 	}
 	thisRef.ui = a
+	// no backstage, as the GUI (the owner, 2026-11-15): File drops the
+	// GUI's File menu (goframework R296), Settings… holds what Options did
+	a.Ribbon.Backstage = nil
 	thisRef.bars = ui.Column()
 	thisRef.canvas = ui.Column(widgets.NewLabel("Connecting to office-presentd…"))
 	thisRef.canvas.SetHeight(ui.Fill(1))
 	thisRef.status = widgets.NewLabel("")
 	body := ui.Column(thisRef.bars, thisRef.canvas, thisRef.status)
 	body.SetHeight(ui.Fill(1))
-	thisRef.shell = rtui.NewShell(a.Ribbon, body, thisRef.page)
+	thisRef.shell = rtui.NewShell(a.Ribbon, body, nil)
+	thisRef.shell.Ribbon.FileMenu = thisRef.fileMenu().Items
 	thisRef.shell.OnPrefs = thisRef.prefsChanged
 	thisRef.shell.SetHeight(ui.Fill(1))
 	// closing File gives the keys back to the slide (the pre-try gate)
@@ -443,19 +447,16 @@ func (thisRef *tuiApp) hooks() appui.Hooks {
 		Fonts:    func() []string { return thisRef.state.Fonts },
 		Generics: func() map[string]string { return thisRef.state.Generics },
 		Run: map[string]func(){
-			"file.new":        func() { thisRef.newDeck("") },
-			"file.open":       thisRef.open,
-			"file.save":       thisRef.save,
-			"file.saveas":     thisRef.saveAs,
-			"file.exportpdf":  func() { thisRef.exportPDF(0, false) },
-			"file.handouts":   func() { thisRef.exportPDF(3, false) },
-			"file.notespages": func() { thisRef.exportPDF(0, true) },
-			"file.pictures":   thisRef.exportPictures,
-			"file.close":      thisRef.closeDeck,
-			"file.options": func() {
-				thisRef.shell.ShowBackstage(false)
-				thisRef.shell.Backstage.Show("options")
-			},
+			"file.new":                func() { thisRef.newDeck("") },
+			"file.open":               thisRef.open,
+			"file.save":               thisRef.save,
+			"file.saveas":             thisRef.saveAs,
+			"file.exportpdf":          func() { thisRef.exportPDF(0, false) },
+			"file.handouts":           func() { thisRef.exportPDF(3, false) },
+			"file.notespages":         func() { thisRef.exportPDF(0, true) },
+			"file.pictures":           thisRef.exportPictures,
+			"file.close":              thisRef.closeDeck,
+			"file.options":            thisRef.showSettings,
 			"home.cut":                withView((*slideView).cut),
 			"home.copy":               withView((*slideView).copy),
 			"home.paste":              withView((*slideView).pasteKey),
@@ -715,73 +716,4 @@ func (thisRef *tuiApp) section() {
 	thisRef.prompt("Section", "The section starting at this slide (empty: none)", m.Editor.Slide().Section(), true, func(text string) {
 		thisRef.m().Do(deckapi.EditInput{Command: deckapi.CommandSection, Text: text})
 	})
-}
-
-// ---- the backstage's pages ------------------------------------------------------
-
-func (thisRef *tuiApp) page(id string) ui.Widget {
-	column := ui.Column()
-	add := func(w ui.Widget) { column.Add(w) }
-	switch id {
-	case "home", "new":
-		add(widgets.NewLabel("New"))
-		add(widgets.NewButton("Blank presentation", func() { thisRef.shell.HideBackstage(); thisRef.newDeck("") }))
-		for _, t := range thisRef.templates {
-			t := t
-			add(widgets.NewButton(t.Title+" — "+t.Description, func() { thisRef.shell.HideBackstage(); thisRef.newDeck(t.ID) }))
-		}
-		if id == "home" {
-			add(widgets.NewLabel(""))
-			add(widgets.NewLabel("Open presentations"))
-			thisRef.openList(add)
-		}
-	case "open":
-		add(widgets.NewButton("Browse…", func() { thisRef.shell.HideBackstage(); thisRef.open() }))
-		add(widgets.NewLabel("Open presentations"))
-		thisRef.openList(add)
-	case "info":
-		m := thisRef.m()
-		if m == nil {
-			return nil
-		}
-		s := m.Session
-		path := s.Path
-		if path == "" {
-			path = "not saved yet"
-		}
-		add(widgets.NewLabel("Title: " + s.Title))
-		add(widgets.NewLabel("Location: " + path))
-		add(widgets.NewLabel("Format: ." + s.Format))
-		add(widgets.NewLabel(strconv.Itoa(s.Slides) + " slides"))
-		for _, line := range s.Compat {
-			add(widgets.NewLabel("• " + line))
-		}
-	case "export":
-		add(widgets.NewButton("Export as PDF…", func() { thisRef.shell.HideBackstage(); thisRef.exportPDF(0, false) }))
-		add(widgets.NewButton("Handouts, 3 slides a page (PDF)…", func() { thisRef.shell.HideBackstage(); thisRef.exportPDF(3, false) }))
-		add(widgets.NewButton("Notes pages (PDF)…", func() { thisRef.shell.HideBackstage(); thisRef.exportPDF(0, true) }))
-		add(widgets.NewButton("Every slide as a picture (PNG)…", func() { thisRef.shell.HideBackstage(); thisRef.exportPictures() }))
-	case "print":
-		add(widgets.NewLabel("Printing is the desktop UI's (its system print dialog); here, export a PDF (slides, handouts or notes pages) and print the file."))
-	case "options":
-		settings := thisRef.state.Settings
-		add(widgets.NewCheckbox("Advanced: the full ribbon (Alt+A)", settings.Advanced, func(on bool) {
-			if on {
-				thisRef.ui.Ribbon.SetLayer(commands.Advanced)
-			} else {
-				thisRef.ui.Ribbon.SetLayer(commands.Basic)
-			}
-		}))
-		add(widgets.NewCheckbox("A classic menu bar (in Advanced)", settings.MenuBar, func(on bool) { thisRef.ui.Ribbon.SetMenuBar(on) }))
-	default:
-		return nil
-	}
-	return column
-}
-
-func (thisRef *tuiApp) openList(add func(ui.Widget)) {
-	for _, s := range thisRef.state.Sessions {
-		s := s
-		add(widgets.NewButton(s.Title, func() { thisRef.shell.HideBackstage(); thisRef.showDeck(s) }))
-	}
 }

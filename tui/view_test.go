@@ -116,7 +116,9 @@ func TestTypeSlidesUndo(t *testing.T) {
 	})
 	shot(t, d, "tui-typed")
 	d.Press("ctrl+z")
-	wait(t, d, "undo", func() bool { return !strings.Contains(deckText(t, s, id), "- Salaries") && !app.current.mirror.Syncing() })
+	wait(t, d, "undo", func() bool {
+		return !strings.Contains(deckText(t, s, id), "- Salaries") && !app.current.mirror.Syncing()
+	})
 	d.Press("alt+a")
 	wait(t, d, "advanced", func() bool {
 		st, _ := s.State(context.Background())

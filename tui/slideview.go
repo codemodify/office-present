@@ -25,8 +25,8 @@ type slideView struct {
 	clipboard string
 	// shapes are the shapes copied last (edits' clip), pasted by Ctrl+V
 	// with no caret in a text while no text was copied after them
-	shapes []byte
-	changed   bool
+	shapes  []byte
+	changed bool
 }
 
 func newSlideView(e *slideedit.Editor, m *mirror.Mirror) *slideView {

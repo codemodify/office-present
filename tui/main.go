@@ -19,6 +19,7 @@ package main
 import (
 	"context"
 	"fmt"
+	rtui "github.com/codemodify/office-shared/ui/ribbon/tui"
 	"os"
 	"path/filepath"
 
@@ -85,6 +86,7 @@ func run(given *flags) error {
 	ctx, quit := context.WithCancel(context.Background())
 	defer quit()
 	app := ui.New(ui.Options{Mouse: ui.MouseAll, Title: "Present"})
+	rtui.ApplyTheme(app, ThemeFile()) // Settings › Appearance's pick, if any
 	t := newTUIApp(app, files)
 	t.presenterOnly = given.Presenter
 	t.api = link.Start(ctx, link.Options{

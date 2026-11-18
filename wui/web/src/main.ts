@@ -26,6 +26,7 @@ import {
 } from "./deckapi.ts";
 import type { Block, EditInput, OpenInput, Place, Presentations, Run, Session, Shape, Show, State, Template, Text, View } from "./deckapi.ts";
 import { endOf, placeSelection, render, selectionOf } from "./editor.ts";
+import { applyTheme, closeMenus, menuShown, showMenu, showPanel, showSettings, type MenuItem } from "./filemenu.ts";
 
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
 const stage = $("stage");
@@ -75,7 +76,6 @@ function typedAhead(element: HTMLElement, p: Place, text: string): void {
 	ahead = { element, selection: { anchor: { c: s.head.c, at }, head: { c: s.head.c, at } } };
 }
 let tab = "home";
-let backstagePage = "home";
 const dismissedCompat = new Set<string>();
 let mode: "edit" | "show" | "presenter" = "edit";
 let digits = "";
@@ -204,7 +204,6 @@ async function showState(next: State): Promise<void> {
 	}
 	const now = state.sessions ?? [];
 	if (current && current !== made && !now.some((s) => s.id === current)) current = now[0]?.id ?? "";
-	(document.getElementById("advanced") as HTMLInputElement).checked = next.settings.advanced;
 	renderSessions();
 	renderBars();
 	renderTabs();
@@ -215,7 +214,7 @@ async function showState(next: State): Promise<void> {
 		if (view && view.session === s.id && s.rev > rev) staleAll = true; // another UI's change
 		await refreshView();
 	}
-	if (!$("backstage").hidden) renderBackstage();
+	renderQuick();
 	if (!$("show").hidden) renderShow();
 }
 
@@ -756,14 +755,14 @@ const keys: Record<string, () => void> = {
 	"ctrl+k": () => insertLink(),
 	"ctrl+s": () => save(),
 	"f12": () => saveAs(),
-	"ctrl+o": () => showBackstage("open"),
+	"ctrl+o": () => showOpen(),
 	"alt+n": () => newDeck(""),
 	"alt+w": () => void closeDeck(),
 	"alt+pagedown": () => stepDeck(1),
 	"alt+pageup": () => stepDeck(-1),
 	"ctrl+p": () => printPDF(0, false),
 	"ctrl+alt+a": () => setAdvanced(!state?.settings.advanced),
-	"alt+f": () => showBackstage("home"),
+	"alt+f": () => showFileMenu(),
 	"alt+q": () => search(),
 	"f5": () => present(-1),
 	"shift+f5": () => present(slide),
@@ -865,10 +864,7 @@ document.addEventListener("keydown", (event) => {
 		showKeys(event, name);
 		return;
 	}
-	if (!$("backstage").hidden) {
-		if (name === "escape") hideBackstage();
-		return;
-	}
+	if (menuShown() || document.querySelector("dialog.om-dialog[open]")) return; // a menu's or a dialog's
 	const inText = !!editing || document.activeElement === notesText;
 	if (name === "escape" && editing) {
 		event.preventDefault();
@@ -1429,8 +1425,7 @@ for (const button of document.querySelectorAll<HTMLElement>("nav.tabs [data-tab]
 		renderRibbon();
 	});
 }
-$("file-tab").addEventListener("click", () => showBackstage("home"));
-$("advanced").addEventListener("change", (event) => setAdvanced((event.target as HTMLInputElement).checked));
+$("file-tab").addEventListener("click", (event) => showFileMenu(event.detail === 0));
 $("present").addEventListener("click", () => present(-1));
 
 function setAdvanced(on: boolean): void {
@@ -1438,6 +1433,7 @@ function setAdvanced(on: boolean): void {
 	const settings = { ...state.settings, advanced: on };
 	state.settings = settings;
 	renderRibbon();
+	renderQuick();
 	api.SetSettings(settings).catch(failed);
 }
 
@@ -1537,12 +1533,7 @@ function renderBars(): void {
 		bar(`A slide show of this presentation is running (slide ${show.number} of ${show.total}).`,
 			["Show it here", () => enterShow()], ["Presenter view", openPresenter], ["End it", () => step(ShowEnd)]);
 	}
-	if (state && !state.settings.welcomed) {
-		bar("This is the simple view. Turn on Advanced (top right) for transitions and animations. F5 presents.", ["Got it", () => {
-			if (!api || !state) return;
-			api.SetSettings({ ...state.settings, welcomed: true }).catch(failed);
-		}]);
-	}
+
 }
 
 function renderFooter(): void {
@@ -1579,7 +1570,6 @@ function newDeck(template: string): void {
 		slide = 0;
 		selected = [];
 		editing = null;
-		hideBackstage();
 		return refreshView();
 	}).catch(failed);
 }
@@ -1854,7 +1844,7 @@ $("upload").addEventListener("change", async (event) => {
 		if (!s) return; // its password not given: nothing opened
 		current = s.id;
 		slide = 0;
-		hideBackstage();
+		closeOpen();
 		await refreshView();
 	} catch (error) {
 		failed(error);
@@ -1871,187 +1861,229 @@ function search(): void {
 		"present": () => present(-1), "present from current slide": () => present(slide), "presenter view": openPresenter,
 		"save": save, "save as": () => saveAs(), "export pdf": () => download("pdf"), "handouts": () => download("pdf", 3),
 		"notes pages": () => download("pdf", 0, true), "export picture": () => download("png"), "print": () => printPDF(0, false),
-		"new": () => newDeck(""), "open": () => showBackstage("open"), "close": closeDeck,
+		"new": () => newDeck(""), "open": () => showOpen(), "settings": () => settings(), "close": closeDeck,
 		"advanced": () => setAdvanced(!state?.settings.advanced), "undo": () => undoRedo(true), "redo": () => undoRedo(false),
 	};
 	for (const t of templates) names["theme " + t.title.toLowerCase()] = () => edit(CommandTheme, { text: t.id });
-	const asked = window.prompt("Search for a command:\n" + Object.keys(names).join(", "), "");
-	if (!asked) return;
-	const q = asked.trim().toLowerCase();
-	const key = Object.keys(names).find((name) => name === q) ?? Object.keys(names).find((name) => name.startsWith(q)) ??
-		Object.keys(names).find((name) => name.includes(q));
-	if (key) names[key]();
-	else toast(`No command called “${asked}”`);
-}
-
-// --- the backstage (File) ------------------------------------------------------------------------
-
-function showBackstage(pageID: string): void {
-	backstagePage = pageID;
-	$("backstage").hidden = false;
-	renderBackstage();
-}
-
-function hideBackstage(): void {
-	$("backstage").hidden = true;
-}
-
-function renderBackstage(): void {
-	const backstage = $("backstage");
-	backstage.replaceChildren();
-	const side = document.createElement("div");
-	side.className = "side";
-	const entry = (id: string, label: string, run?: () => void) => {
-		const button = document.createElement("button");
-		button.textContent = label;
-		button.setAttribute("aria-selected", String(id === backstagePage));
-		button.addEventListener("click", run ?? (() => showBackstage(id)));
-		side.appendChild(button);
-	};
-	const back = document.createElement("button");
-	back.className = "back";
-	back.textContent = "← Present";
-	back.addEventListener("click", hideBackstage);
-	side.appendChild(back);
-	entry("home", "Home");
-	entry("new", "New");
-	entry("open", "Open");
-	side.appendChild(document.createElement("hr"));
-	entry("info", "Info");
-	entry("save", "Save", () => { hideBackstage(); save(); });
-	entry("saveas", "Save As", () => { hideBackstage(); saveAs(); });
-	entry("export", "Export");
-	entry("print", "Print");
-	entry("close", "Close", () => { hideBackstage(); void closeDeck(); });
-	side.appendChild(document.createElement("hr"));
-	entry("options", "Options");
-	const content = document.createElement("div");
-	content.className = "content";
-	backstage.append(side, content);
-	const h2 = (text: string) => {
-		const element = document.createElement("h2");
-		element.textContent = text;
-		content.appendChild(element);
-	};
-	const note = (text: string) => {
-		const element = document.createElement("p");
-		element.className = "note";
-		element.textContent = text;
-		content.appendChild(element);
-	};
-	const action = (label: string, run: () => void) => {
-		const button = document.createElement("button");
-		button.className = "action";
-		button.textContent = label;
-		button.addEventListener("click", run);
-		const row = document.createElement("div");
-		row.className = "row";
-		row.appendChild(button);
-		content.appendChild(row);
-		return button;
-	};
-	switch (backstagePage) {
-		case "home":
-		case "new": {
-			h2("New");
-			const cards = document.createElement("div");
-			cards.className = "cards";
-			const card = (t: string, text: string, colors: string[], run: () => void) => {
-				const button = document.createElement("button");
-				button.className = "card";
-				const look = document.createElement("div");
-				look.className = "look";
-				look.style.background = colors[0] ?? "#ffffff";
-				for (const [i, width] of [[1, 70], [2, 45], [3, 30]] as [number, number][]) {
-					const line = document.createElement("i");
-					line.style.background = colors[i] ?? "#888";
-					line.style.width = `${width}%`;
-					look.appendChild(line);
-				}
-				const b = document.createElement("b");
-				b.textContent = t;
-				const span = document.createElement("span");
-				span.textContent = text;
-				button.append(look, b, span);
-				button.addEventListener("click", run);
-				cards.appendChild(button);
-				return button;
-			};
-			const blank = card("Blank presentation", "One empty title slide (Alt+N)", ["#ffffff", "#1a1a1a", "#4472c4", "#ed7d31"], () => newDeck(""));
-			for (const t of templates) card(t.title, t.description, t.colors ?? [], () => newDeck(t.id));
-			content.appendChild(cards);
-			blank.focus();
-			if (backstagePage === "home") {
-				h2("Open presentations");
-				openList(content);
-			}
-			break;
-		}
-		case "open":
-			h2("Open");
-			action("Upload a file from this computer…", () => $("upload").click());
-			note("Or a file the daemon can reach:");
-			void folder(content, "");
-			break;
-		case "info": {
-			const s = session();
-			h2("Info");
-			if (!s) break;
-			note(`Title: ${s.title}`);
-			note(`Location: ${s.path || "not saved yet (Save As names it)"}`);
-			note(`Format: ${state?.formats?.find((f) => f.id === s.format)?.name ?? s.format}`);
-			note(`${s.slides} ${s.slides === 1 ? "slide" : "slides"}`);
-			for (const line of s.compat ?? []) note("• " + line);
-			break;
-		}
-		case "export":
-			h2("Export");
-			action("Download as PDF", () => download("pdf"));
-			action("Handouts, 3 slides a page (PDF)", () => download("pdf", 3));
-			action("Notes pages (PDF)", () => download("pdf", 0, true));
-			action("This slide as a picture (PNG)", () => download("png"));
-			action("This slide as a picture (SVG)", () => download("svg"));
-			note("Download a copy in another format, the presentation's own format unchanged:");
-			for (const f of state?.formats ?? []) if (f.save) action(`${f.name} (${f.ext})`, () => download(f.id));
-			break;
-		case "print":
-			h2("Print");
-			note("The browser's PDF viewer prints: the printer, the copies and the pages are chosen there.");
-			action("Print slides", () => printPDF(0, false));
-			action("Print handouts (3 slides a page)", () => printPDF(3, false));
-			action("Print notes pages", () => printPDF(0, true));
-			break;
-		case "options": {
-			h2("Options");
-			action(state?.settings.advanced ? "Turn Advanced off" : "Turn Advanced on (Ctrl+Alt+A)", () => {
-				setAdvanced(!state?.settings.advanced);
-				renderBackstage();
-			});
-			break;
-		}
-	}
-}
-
-function openList(content: HTMLElement): void {
+	// a dialog, the GUI's search: the commands found as typed, Up and Down
+	// walk them, Enter or a click runs one (was the browser's prompt)
+	if (document.querySelector("dialog#search")) return;
+	const { dialog, body } = showPanel("search", "Search for a command");
+	const input = document.createElement("input");
+	input.type = "text";
+	input.placeholder = "Search for a command";
+	input.setAttribute("aria-label", "Search for a command");
+	input.setAttribute("role", "combobox");
+	input.autocomplete = "off";
 	const list = document.createElement("div");
-	list.className = "list";
-	for (const s of state?.sessions ?? []) {
-		const button = document.createElement("button");
-		button.textContent = (s.dirty ? "• " : "") + s.title + (s.path ? "   " + s.path : "");
-		button.addEventListener("click", () => {
-			current = s.id;
-			slide = 0;
-			staleAll = true;
-			hideBackstage();
-			void refreshView().then(() => {
-				renderSessions();
-				renderBars();
-			});
-		});
-		list.appendChild(button);
-	}
-	content.appendChild(list);
+	list.className = "om-list";
+	list.setAttribute("role", "listbox");
+	body.append(input, list);
+	let shown: string[] = [];
+	let at = 0;
+	const run = (name: string) => {
+		dialog.close();
+		names[name]();
+	};
+	const draw = () => {
+		const q = input.value.trim().toLowerCase();
+		const all = Object.keys(names);
+		shown = !q ? all : [...all.filter((n) => n.startsWith(q)), ...all.filter((n) => !n.startsWith(q) && n.split(" ").some((w) => w.startsWith(q))),
+			...all.filter((n) => !n.startsWith(q) && !n.split(" ").some((w) => w.startsWith(q)) && n.includes(q))];
+		shown = shown.slice(0, 12);
+		at = Math.min(at, Math.max(shown.length - 1, 0));
+		list.replaceChildren(...shown.map((name, i) => {
+			const row = document.createElement("button");
+			row.type = "button";
+			row.setAttribute("role", "option");
+			row.setAttribute("aria-selected", String(i === at));
+			row.textContent = name[0].toUpperCase() + name.slice(1);
+			if (i === at) row.style.background = "var(--checked)";
+			row.addEventListener("click", () => run(name));
+			return row;
+		}));
+		if (!shown.length && q) list.append(Object.assign(document.createElement("p"), { className: "om-note", textContent: `No command called “${input.value.trim()}”` }));
+	};
+	input.addEventListener("input", () => {
+		at = 0;
+		draw();
+	});
+	input.addEventListener("keydown", (event) => {
+		if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+			event.preventDefault();
+			at = Math.max(0, Math.min(shown.length - 1, at + (event.key === "ArrowDown" ? 1 : -1)));
+			draw();
+		} else if (event.key === "Enter" && shown[at]) {
+			event.preventDefault();
+			run(shown[at]);
+		}
+	});
+	draw();
+	input.focus();
 }
+
+// --- File, the title bar's buttons, Open, Settings, the search (goframework R296) -------------
+//
+// File drops the GUI's File menu (its File button, office-shared
+// titlebar.Bar.FileMenu): New ▸ (Blank, then the themes), Open…, Save,
+// Save as…, Export ▸ (PDF, handouts, notes pages, this slide as a
+// picture, then every format a copy can be saved in), Print ▸ (slides,
+// handouts, notes pages: the browser's PDF viewer prints), Settings…;
+// Alt+F (the owner, 2026-11-17) and a click on File open it. No backstage,
+// as the GUI (the owner, 2026-11-15). The header carries the GUI title
+// bar's buttons in its order (Office XP's, the default): New ▾, Open,
+// Save, Export ▾, Print ▾, Undo, Redo, Present, then Search, Advanced and
+// Settings.
+
+function newItems(): MenuItem[] {
+	const items: MenuItem[] = [{ label: "Blank presentation", keys: "Alt+N", run: () => newDeck("") }];
+	if (templates.length > 0) items.push({ separator: true });
+	for (const t of templates) items.push({ label: t.title, sub: t.description, run: () => newDeck(t.id) });
+	return items;
+}
+
+function exportItems(): MenuItem[] {
+	const has = !!session();
+	const items: MenuItem[] = [
+		{ label: "PDF (.pdf)…", disabled: !has, run: () => download("pdf") },
+		{ label: "Handouts, 3 slides a page (.pdf)…", disabled: !has, run: () => download("pdf", 3) },
+		{ label: "Notes pages (.pdf)…", disabled: !has, run: () => download("pdf", 0, true) },
+		{ label: "This slide as a picture (.png)…", disabled: !has, run: () => download("png") },
+		{ label: "This slide as a picture (.svg)…", disabled: !has, run: () => download("svg") },
+	];
+	for (const f of state?.formats ?? []) if (f.save && f.id !== "pdf") items.push({ label: `${f.name} (${f.ext})…`, disabled: !has, run: () => download(f.id) });
+	return items;
+}
+
+function printItems(): MenuItem[] {
+	const has = !!session();
+	return [
+		{ label: "Print slides…", keys: "Ctrl+P", disabled: !has, run: () => printPDF(0, false) },
+		{ label: "Print handouts (3 slides a page, room for notes)…", disabled: !has, run: () => printPDF(3, false) },
+		{ label: "Print notes pages…", disabled: !has, run: () => printPDF(0, true) },
+	];
+}
+
+function fileItems(): MenuItem[] {
+	const has = !!session();
+	return [
+		{ label: "New", submenu: newItems() },
+		{ label: "Open…", keys: "Ctrl+O", run: () => showOpen() },
+		{ label: "Save", keys: "Ctrl+S", disabled: !has, run: () => save() },
+		{ label: "Save as…", keys: "F12", disabled: !has, run: () => saveAs() },
+		{ label: "Export", submenu: exportItems() },
+		{ label: "Print", submenu: printItems() },
+		{ separator: true },
+		{ label: "Settings…", run: () => settings() },
+	];
+}
+
+/** showFileMenu drops File's menu (Alt+F, a click on File). */
+function showFileMenu(byKey = true): void {
+	if (menuShown()) {
+		closeMenus();
+		return;
+	}
+	showMenu($("file-tab"), fileItems(), byKey);
+}
+
+function quickButton(label: string, title: string, run: (button: HTMLButtonElement) => void, enabled: () => boolean = () => true): HTMLButtonElement {
+	const button = document.createElement("button");
+	button.type = "button";
+	button.textContent = label;
+	button.title = title;
+	button.addEventListener("mousedown", (event) => event.preventDefault());
+	button.addEventListener("click", () => run(button));
+	(button as HTMLButtonElement & { enabled?: () => boolean }).enabled = enabled;
+	return button;
+}
+
+function renderQuick(): void {
+	const quick = $("quick");
+	if (quick.childElementCount === 0) {
+		const has = () => !!session();
+		quick.append(
+			quickButton("New ▾", "New presentation from a template (Alt+N: a blank one)", (b) => showMenu(b, newItems(), false)),
+			quickButton("Open", "Open (Ctrl+O)", () => showOpen()),
+			quickButton("Save", "Save (Ctrl+S); Save as: F12", () => save(), has),
+			quickButton("Export ▾", "Export a copy", (b) => showMenu(b, exportItems(), false), has),
+			quickButton("Print ▾", "Print (Ctrl+P: the slides)", (b) => showMenu(b, printItems(), false), has),
+			quickButton("Undo", "Undo (Ctrl+Z)", () => undoRedo(true), has),
+			quickButton("Redo", "Redo (Ctrl+Y)", () => undoRedo(false), has),
+		);
+	}
+	for (const button of quick.querySelectorAll<HTMLButtonElement & { enabled?: () => boolean }>("button")) button.disabled = !(button.enabled?.() ?? true);
+	$("advancedButton").setAttribute("aria-pressed", String(!!state?.settings.advanced));
+}
+
+$("advancedButton").addEventListener("click", () => setAdvanced(!state?.settings.advanced));
+$("settingsButton").addEventListener("click", () => settings());
+$("searchButton").addEventListener("click", () => search());
+
+// Open… (Ctrl+O): a file from this computer, or one the daemon can reach.
+let openShown: { dialog: HTMLDialogElement; body: HTMLElement } | undefined;
+
+function showOpen(): void {
+	if (openShown) return;
+	openShown = showPanel("open", "Open", () => {
+		openShown = undefined;
+	});
+	void renderOpen();
+}
+
+function closeOpen(): void {
+	openShown?.dialog.close();
+}
+
+async function renderOpen(): Promise<void> {
+	if (!openShown) return;
+	const body = openShown.body;
+	if (body.childElementCount > 0) return;
+	const row = document.createElement("div");
+	row.className = "om-row";
+	const upload = document.createElement("button");
+	upload.type = "button";
+	upload.textContent = "Upload a file from this computer…";
+	upload.addEventListener("click", () => $("upload").click());
+	row.appendChild(upload);
+	const note = document.createElement("p");
+	note.className = "om-note";
+	note.textContent = "Or a file the daemon can reach:";
+	body.append(row, note);
+	await folder(body, "");
+}
+
+// Settings… (the GUI's Settings): General, Advanced and the presenter
+// view; Appearance, the page's theme.
+let settingsShown = false;
+
+function settings(): void {
+	if (settingsShown || !state) return;
+	settingsShown = true;
+	const general = document.createElement("div");
+	const check = (id: string, label: string, on: boolean, change: (on: boolean) => void) => {
+		const row = document.createElement("label");
+		const box = document.createElement("input");
+		box.type = "checkbox";
+		box.id = id;
+		box.checked = on;
+		box.addEventListener("change", () => change(box.checked));
+		row.append(box, document.createTextNode(label));
+		general.appendChild(row);
+	};
+	check("settingsAdvanced", "Advanced: the full ribbon, every tool (Ctrl+Alt+A)", !!state.settings.advanced, (on) => setAdvanced(on));
+	check("settingsPresenter", "Presenter view when a slide show starts (notes, next slide, timer)", !!state.settings.presenter, (on) => {
+		if (!api || !state) return;
+		const next = { ...state.settings, presenter: on };
+		state.settings = next;
+		api.SetSettings(next).catch(failed);
+	});
+	showSettings("office-present", "Present", general, () => {
+		settingsShown = false;
+	});
+}
+
+applyTheme("office-present");
 
 // folder lists a folder of the daemon's machine for Open.
 async function folder(content: HTMLElement, path: string): Promise<void> {
@@ -2089,7 +2121,7 @@ async function folder(content: HTMLElement, path: string): Promise<void> {
 				current = s.id;
 				slide = 0;
 				staleAll = true;
-				hideBackstage();
+				closeOpen();
 				return refreshView();
 			}).catch(failed);
 		});

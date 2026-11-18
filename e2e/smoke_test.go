@@ -294,24 +294,31 @@ func TestSmoke(t *testing.T) {
 		os.Remove(filepath.Join(files, "features.pdf"))
 		t.Errorf("the name was not asked: the search's Enter reached the Export as PDF prompt too (written under the suggested name)")
 	})
-	step(t, "terminal: File shows New with the templates and the open deck", func(t *testing.T) {
-		tui.click(t, "File")
-		tui.waitFor(t, "the backstage", smokeWait, "← Present", "Blank presentation")
-		defer tui.save("file-home")
-		tui.waitFor(t, "the templates and the open deck", 3*time.Second, "Harbour", "features.xdeck")
+	step(t, "terminal: Alt+F drops the File menu, the GUI's rows (no backstage)", func(t *testing.T) {
+		tui.send(t, "\x1bf") // Alt+F (the owner, 2026-11-17)
+		tui.waitFor(t, "the File menu", smokeWait, "New", "Open…", "Save as…", "Export", "Settings…")
+		tui.save("file-menu")
+		if strings.Contains(tui.text(), "← Present") {
+			t.Errorf("a backstage showed")
+		}
+		tui.send(t, keyEscape)
+		tui.waitUntil(t, "the menu closed", smokeWait, func(screen string) bool { return !strings.Contains(screen, "Settings…") })
 	})
-	step(t, "terminal: File › Export › Export as PDF writes the PDF", func(t *testing.T) {
-		if !strings.Contains(tui.text(), "← Present") {
-			tui.click(t, "File")
-			tui.waitFor(t, "the backstage", smokeWait, "← Present")
-		}
+	step(t, "terminal: File › Settings… has General and Appearance", func(t *testing.T) {
+		tui.click(t, "File")
+		tui.waitFor(t, "the File menu", smokeWait, "Settings…")
+		tui.click(t, "Settings…")
+		tui.waitFor(t, "Settings", smokeWait, "General", "Appearance", "Presenter view")
+		tui.save("settings")
+		tui.send(t, keyEscape)
+		tui.waitUntil(t, "Settings closed", smokeWait, func(screen string) bool { return !strings.Contains(screen, "Appearance") })
+	})
+	step(t, "terminal: File › Export › PDF writes the PDF", func(t *testing.T) {
+		tui.click(t, "File")
+		tui.waitFor(t, "the File menu", smokeWait, "Export")
 		tui.click(t, "Export")
-		if !tui.holds(2*time.Second, "Export as PDF") {
-			t.Errorf("a click on File's Export did nothing (the backstage's list takes keys only); its key tip E used")
-			tui.send(t, "e")
-		}
-		tui.waitFor(t, "the export page", smokeWait, "Export as PDF")
-		tui.click(t, "Export as PDF")
+		tui.waitFor(t, "Export's formats", smokeWait, "PDF (.pdf)…", "Handouts")
+		tui.click(t, "PDF (.pdf)…")
 		tui.waitFor(t, "the name asked", smokeWait, "features.pdf")
 		tui.send(t, keyEnter)
 		fileHolds(t, filepath.Join(files, "features.pdf"), 1000)
@@ -327,10 +334,7 @@ func TestSmoke(t *testing.T) {
 		tui.typeText(t, "zzq")
 		if !waitDeck(ctx, web, id, 3*time.Second, func(deck string) bool { return strings.Contains(deck, "zzq") }) {
 			tui.save("after-export")
-			t.Errorf("after Export as PDF the keys did not reach the slide (the File page shown: %v)", strings.Contains(tui.text(), "← Present"))
-			if strings.Contains(tui.text(), "← Present") {
-				tui.send(t, keyEscape)
-			}
+			t.Errorf("after Export as PDF the keys did not reach the slide")
 		}
 		tui.send(t, keyEscape)
 		tui.send(t, keyEscape)
@@ -391,10 +395,10 @@ func TestSmoke(t *testing.T) {
 	})
 	step(t, "terminal: File › New makes a deck from a theme", func(t *testing.T) {
 		tui.click(t, "File")
-		tui.waitFor(t, "the backstage", smokeWait, "← Present")
-		tui.send(t, "n") // New's key tip (the page's list takes no clicks)
-		tui.waitFor(t, "the themes", smokeWait, "Blank presentation", "Harbour — ")
-		tui.click(t, "Harbour — ")
+		tui.waitFor(t, "the File menu", smokeWait, "New", "Settings…")
+		tui.click(t, "New")
+		tui.waitFor(t, "the themes", smokeWait, "Blank presentation", "Harbour")
+		tui.click(t, "Harbour")
 		web.wait(t, "two decks open", func(s deckapi.State) bool { return len(s.Sessions) == 2 })
 		var made deckapi.Session
 		for _, s := range web.now().Sessions {

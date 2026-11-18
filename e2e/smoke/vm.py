@@ -615,14 +615,16 @@ def smoke(s):
         tui.shot("show", may_grow=True)
         tui.key("Escape")
         s.wait("the slides again", lambda: "talk.xdeck" in tui.screen_text(), timeout=10)
-    with s.step("TUI: Export as PDF (F10, File, Export)"):
-        tui.key("F10")
-        time.sleep(0.4)
-        tui.type("f")
-        s.wait("File", lambda: "← Present" in tui.screen_text(), timeout=8, seen=lambda: tui.screen_text()[:400])
-        tui.type("e")
-        s.wait("Export", lambda: "Export as PDF" in tui.screen_text(), timeout=8)
-        tui.key("Tab")
+    with s.step("TUI: Alt+F drops the File menu (the GUI's rows); Export › PDF writes it"):
+        tui.key("f", mods=["alt"])
+        s.wait("the File menu", lambda: all(w in tui.screen_text() for w in ("Open…", "Save as…", "Export", "Settings…")), timeout=8,
+               seen=lambda: tui.screen_text()[:600])
+        s.check("← Present" not in tui.screen_text(), "no backstage")
+        tui.shot("file-menu", may_grow=True)
+        for _ in range(4):  # New, Open…, Save, Save as…, Export
+            tui.key("Down")
+        tui.key("Right")
+        s.wait("Export's formats", lambda: "PDF (.pdf)…" in tui.screen_text() and "Handouts" in tui.screen_text(), timeout=8)
         tui.key("Return")
         s.wait("the name asked", lambda: "talk.pdf" in tui.screen_text(), timeout=8, seen=lambda: tui.screen_text()[-800:])
         (docs / "talk.pdf").unlink(missing_ok=True)
@@ -655,24 +657,59 @@ def smoke(s):
         page.wait("typed", "[...document.querySelectorAll('#stage .shape')].some(e => (e.getAttribute('aria-label') || '').includes('Entered')) || document.querySelector('#stage').innerText.includes('Entered')")
         page.key("Escape")
         page.key("Escape")
-    with s.step("web: File › Save As writes the native .xdeck"):
+    with s.step("web: light by default, no first-run note, the title bar's buttons"):
+        s.check(page.eval("document.documentElement.dataset.theme") == "light", "light until a theme is picked",
+                page.eval("document.documentElement.dataset.theme"))
+        s.check(not page.eval("document.body.innerText.includes('This is the simple view')"), "no first-run note")
+        quick = page.eval("[...document.querySelectorAll('#quick button')].map(b => b.textContent)")
+        s.check(quick == ["New ▾", "Open", "Save", "Export ▾", "Print ▾", "Undo", "Redo"], "the title bar's buttons, the GUI's order", quick)
+    with s.step("web: Alt+F drops the File menu, the GUI's rows (no backstage)"):
+        page.key("f", modifiers=1)
+        page.wait("the File menu", "!!document.querySelector('.om-menu')")
+        rows = page.eval("[...document.querySelectorAll('.om-menu li[role=menuitem] .om-text > span:first-child')].map(e => e.textContent)")
+        s.check(rows == ["New", "Open…", "Save", "Save as…", "Export", "Print", "Settings…"], "File's rows", rows)
+        s.check(not page.eval("!!document.querySelector('#backstage')"), "no backstage")
+        page.shot("file-menu")
+        page.key("Escape")
+        page.wait("the menu closed", "!document.querySelector('.om-menu')")
+    with s.step("web: File › Save as… writes the native .xdeck"):
         target = docs / "from-web.xdeck"
         page.click("#file-tab")
-        page.wait("the backstage", "!document.querySelector('#backstage').hidden")
-        page.eval("document.querySelectorAll('#backstage button').forEach(b => { if (b.textContent === 'Save As') b.id = 'gate-saveas'; })")
+        page.wait("the File menu", "!!document.querySelector('.om-menu')")
+        page.eval("[...document.querySelectorAll('.om-menu li')].find(l => l.textContent.startsWith('Save as…')).id = 'gate-saveas'")
         page.click("#gate-saveas")  # returns once the prompt shows (goframework R249)
         page.answer(str(target))
         s.wait_file(target)
-    with s.step("web: File › Export downloads a PDF"):
+    with s.step("web: File › Export › PDF downloads a PDF"):
         page.b.send("Browser.setDownloadBehavior", {"behavior": "allow", "downloadPath": str(downloads)})
         page.click("#file-tab")
-        page.wait("the backstage", "!document.querySelector('#backstage').hidden")
-        page.eval("[...document.querySelectorAll('#backstage button')].find(b => b.textContent === 'Export').click()")
-        page.wait("Download as PDF", "[...document.querySelectorAll('#backstage button')].some(b => b.textContent === 'Download as PDF')")
-        page.eval("[...document.querySelectorAll('#backstage button')].find(b => b.textContent === 'Download as PDF').click()")
+        page.wait("the File menu", "!!document.querySelector('.om-menu')")
+        page.eval("[...document.querySelectorAll('.om-menu li')].find(l => l.textContent.startsWith('Export')).click()")
+        page.wait("Export's formats", "document.querySelectorAll('.om-menu').length === 2")
+        page.eval("[...document.querySelectorAll('.om-menu')[1].querySelectorAll('li')].find(l => l.textContent.startsWith('PDF')).click()")
         s.wait("a PDF downloaded", lambda: [p for p in downloads.glob("*.pdf") if p.stat().st_size > 1000], timeout=20,
                seen=lambda: [p.name for p in downloads.iterdir()])
         page.shot("exported")
+    with s.step("web: Settings has General and Appearance; Dark applies at once"):
+        page.click("#settingsButton")
+        page.wait("Settings", "!!document.querySelector('dialog#settings[open]')")
+        tabs = page.eval("[...document.querySelectorAll('#settings [role=tab]')].map(b => b.textContent)")
+        s.check(tabs == ["General", "Appearance"], "Settings' pages", tabs)
+        s.check(page.eval("!!document.querySelector('#settingsAdvanced') && !!document.querySelector('#settingsPresenter')"), "Advanced and the presenter view")
+        page.eval("document.querySelectorAll('#settings [role=tab]')[1].click()")
+        page.eval("document.querySelector('#settings input[value=dark]').click()")
+        page.wait("dark", "document.documentElement.dataset.theme === 'dark'")
+        page.shot("settings-dark")
+        page.eval("document.querySelector('#settings input[value=light]').click()")
+        page.eval("document.querySelector('#settings').close()")
+        page.wait("Settings closed", "!document.querySelector('dialog#settings')")
+    with s.step("web: Alt+Q's search finds a command in a list"):
+        page.key("q", modifiers=1)
+        page.wait("the search", "!!document.querySelector('dialog#search[open] input')")
+        page.eval("(() => { const i = document.querySelector('dialog#search input'); i.value = 'dupl'; i.dispatchEvent(new Event('input')); })()")
+        page.wait("Duplicate slide found", "[...document.querySelectorAll('dialog#search [role=option]')].some(o => o.textContent === 'Duplicate slide')")
+        page.shot("search")
+        page.eval("document.querySelector('dialog#search').close()")
     with s.step("web: Present shows the slides, Escape ends the show"):
         page.click("#present")
         page.wait("the show", "!document.querySelector('#show').hidden")

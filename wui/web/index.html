@@ -12,12 +12,11 @@
       --accent: #b7472a; --accent-text: #ffffff; --line: #d6d9de; --hover: #e4e7eb; --checked: #f3d7cf;
       --bar: #fff4ce; --bar-line: #e9d48a; --danger: #b42318; --select: #2b6cb0; --shadow: 0 1px 3px rgba(0,0,0,.14), 0 4px 18px rgba(0,0,0,.08);
     }
-    @media (prefers-color-scheme: dark) {
-      :root {
-        --bg: #1b1d21; --chrome: #24272c; --panel: #2b2f35; --text: #e7e9ec; --muted: #a2a9b3;
-        --accent: #f08c6c; --accent-text: #1b0e09; --line: #3a3f47; --hover: #333840; --checked: #5a3a30;
-        --bar: #3d3520; --bar-line: #6a5a2a; --danger: #ff7b72; --select: #7aa2e3; --shadow: 0 1px 3px rgba(0,0,0,.4), 0 4px 18px rgba(0,0,0,.3);
-      }
+    /* dark only when picked in Settings › Appearance (light until then, as the GUI) */
+    :root[data-theme="dark"] {
+      --bg: #1b1d21; --chrome: #24272c; --panel: #2b2f35; --text: #e7e9ec; --muted: #a2a9b3;
+      --accent: #f08c6c; --accent-text: #1b0e09; --line: #3a3f47; --hover: #333840; --checked: #5a3a30;
+      --bar: #3d3520; --bar-line: #6a5a2a; --danger: #ff7b72; --select: #7aa2e3; --shadow: 0 1px 3px rgba(0,0,0,.4), 0 4px 18px rgba(0,0,0,.3);
     }
     * { box-sizing: border-box; }
     [hidden] { display: none !important; }
@@ -31,6 +30,15 @@
     header .saved { color: var(--muted); font-size: 12px; }
     header .grow { flex: 1; }
     header select { max-width: 220px; }
+    header .quick { display: flex; gap: 2px; }
+    header button { white-space: nowrap; flex: none; }
+    header .title, header .saved { min-width: 0; flex: 0 1 auto; }
+    header select { min-width: 0; flex: 0 1 auto; }
+    header .quick button, header .tool { border: 1px solid transparent; background: transparent; border-radius: 4px; padding: 3px 8px; cursor: pointer; color: var(--text); }
+    header .quick button:hover, header .tool:hover { background: var(--hover); border-color: var(--line); }
+    header .quick button:disabled { color: var(--muted); cursor: default; background: transparent; border-color: transparent; }
+    header .tool[aria-pressed="true"] { background: var(--checked); border-color: var(--line); }
+    header .search { border: 1px solid var(--line); background: var(--panel); border-radius: 4px; padding: 3px 12px; cursor: pointer; color: var(--muted); }
     header .present { border: 1px solid var(--accent); color: var(--accent); background: var(--panel); border-radius: 4px; padding: 3px 12px; cursor: pointer; }
     nav.tabs { display: flex; gap: 2px; padding: 0 8px; background: var(--chrome); align-items: flex-end; overflow-x: auto; }
     nav.tabs button { border: 0; background: transparent; padding: 6px 12px; border-radius: 6px 6px 0 0; cursor: pointer; white-space: nowrap; }
@@ -90,26 +98,6 @@
     footer { display: flex; gap: 18px; padding: 4px 12px; background: var(--chrome); border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
     footer .grow { flex: 1; }
     footer .problem { color: var(--danger); }
-    #backstage { position: fixed; inset: 0; background: var(--bg); display: flex; z-index: 10; }
-    #backstage .side { width: 200px; background: var(--accent); color: var(--accent-text); padding: 12px 0; display: flex; flex-direction: column; }
-    #backstage .side button { border: 0; background: transparent; color: inherit; text-align: left; padding: 8px 20px; cursor: pointer; }
-    #backstage .side button[aria-selected="true"], #backstage .side button:hover { background: rgba(255,255,255,.18); }
-    #backstage .side .back { font-size: 18px; font-weight: 600; padding-bottom: 14px; }
-    #backstage .side hr { border: 0; border-top: 1px solid rgba(255,255,255,.3); margin: 6px 16px; }
-    #backstage .content { flex: 1; overflow: auto; padding: 28px 36px; }
-    #backstage h2 { margin: 0 0 14px; font-weight: 600; }
-    #backstage .cards { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 24px; }
-    #backstage .card { width: 190px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 10px; cursor: pointer; text-align: left; }
-    #backstage .card:hover, #backstage .card:focus { border-color: var(--accent); outline: none; }
-    #backstage .card .look { height: 90px; border-radius: 3px; margin-bottom: 8px; display: flex; flex-direction: column; justify-content: center; padding: 0 10px; border: 1px solid var(--line); }
-    #backstage .card .look i { display: block; height: 6px; border-radius: 3px; margin: 3px 0; }
-    #backstage .card b { display: block; margin-bottom: 4px; }
-    #backstage .card span { color: var(--muted); font-size: 12px; }
-    #backstage .list button { display: block; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--line); background: transparent; padding: 7px 4px; cursor: pointer; }
-    #backstage .list button:hover { background: var(--hover); }
-    #backstage .row { display: flex; gap: 8px; align-items: center; margin: 8px 0; }
-    #backstage .action { border: 1px solid var(--line); background: var(--panel); border-radius: 4px; padding: 5px 14px; cursor: pointer; }
-    #backstage .note { color: var(--muted); font-size: 13px; }
     #show { position: fixed; inset: 0; background: #000; z-index: 30; display: flex; align-items: center; justify-content: center; cursor: none; }
     #show img { max-width: 100%; max-height: 100%; object-fit: contain; }
     #show .end { color: #aaa; font-size: 20px; }
@@ -131,7 +119,6 @@
     @media (max-width: 720px) {
       #rail { width: 96px; } #rail .thumb img, #rail .thumb .ph { width: 70px; }
       .ribbon { flex-wrap: nowrap; overflow-x: auto; }
-      #backstage .side { width: 120px; }
       #presenter .body { grid-template-columns: 1fr; }
       #presenter .now { display: none; }
     }
@@ -170,7 +157,11 @@
     <span class="title" id="title">…</span>
     <span class="saved" id="saved"></span>
     <span class="grow"></span>
+    <span class="quick" id="quick" role="toolbar" aria-label="File and edit"></span>
     <button class="present" id="present" title="Present from the beginning (F5)">Present</button>
+    <button type="button" id="searchButton" class="search" title="Search for a command (Alt+Q)">Search (Alt+Q)</button>
+    <button type="button" id="advancedButton" class="tool" aria-pressed="false" title="Advanced (Ctrl+Alt+A): the full ribbon, every tool">Advanced</button>
+    <button type="button" id="settingsButton" class="tool" title="Settings">Settings</button>
     <select id="sessions" aria-label="Open presentations"></select>
   </header>
   <nav class="tabs" id="tabs" role="tablist">
@@ -182,8 +173,6 @@
     <button role="tab" data-tab="animations" data-advanced="true">Animations</button>
     <button role="tab" data-tab="slideshow">Slide Show</button>
     <button role="tab" data-tab="view">View</button>
-    <span class="grow"></span>
-    <label><input type="checkbox" id="advanced"> Advanced</label>
   </nav>
   <div class="ribbon" id="ribbon" role="toolbar" aria-label="Ribbon"></div>
   <div id="bars"></div>
@@ -195,7 +184,6 @@
     </div>
   </div>
   <footer><span id="where"></span><span id="layoutName"></span><span id="format"></span><span class="grow"></span><span id="status"></span></footer>
-  <div id="backstage" hidden></div>
   <div id="show" hidden role="img" aria-live="polite"></div>
   <div id="presenter" hidden></div>
   <input type="file" id="upload" hidden accept=".xdeck,.pptx,.pptm,.potx,.ppsx,.odp,.otp,.fodp,.ppt,.pps,.pot,.key">
