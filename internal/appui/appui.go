@@ -122,6 +122,8 @@ func title(s string) string {
 	return strings.Join(words, " ")
 }
 
+//go:generate go run ./wuigen ../../wui/web/src/commands.ts
+
 // Build makes a window's commands and ribbon: m is the window's mirror
 // (nil until its deck is loaded).
 func Build(m func() *mirror.Mirror, hooks Hooks) (*App, error) {

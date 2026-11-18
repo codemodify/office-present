@@ -493,6 +493,8 @@ func (thisRef *tuiApp) hooks() appui.Hooks {
 			"insert.link":             thisRef.insertLink,
 			"chart.editdata":          func() { thisRef.editChart() },
 			"slideshow.frombeginning": func() { thisRef.startShow(-1) },
+			"slideshow.setup":         thisRef.setUpShow,
+			"slideshow.presenter":     func() { thisRef.setPresenter(!thisRef.state.Settings.Presenter) },
 			"slideshow.fromcurrent": func() {
 				if m := thisRef.m(); m != nil && m.Ready() {
 					thisRef.startShow(m.Editor.Index())
@@ -506,9 +508,11 @@ func (thisRef *tuiApp) hooks() appui.Hooks {
 			"view.normal":         func() { thisRef.setSorter(false) },
 		},
 		Checked: map[string]func() bool{"view.menubar": func() bool { return thisRef.ui.Ribbon.Prefs().MenuBar },
+			"slideshow.presenter": func() bool { return thisRef.state.Settings.Presenter },
 			"view.sorter": func() bool { return thisRef.current != nil && thisRef.current.sorter != nil },
 			"view.normal": func() bool { return thisRef.current == nil || thisRef.current.sorter == nil }},
 		Enabled: map[string]func() bool{"file.new": always, "file.open": always, "file.options": always, "view.menubar": always,
+			"slideshow.presenter": always, "slideshow.setup": always,
 			"view.switchwindows": always, "view.nextwindow": always, "view.previouswindow": always,
 			"chart.editdata": func() bool { _, ok := thisRef.selectedChart(); return ok }},
 	}

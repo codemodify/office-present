@@ -487,3 +487,47 @@ func TestDuplicateThenEdit(t *testing.T) {
 		t.Fatalf("the daemon and the terminal differ:\n%s\n---\n%s", text, e.Doc.Deck.Canonical())
 	}
 }
+
+// TestPresenterInTheShow: Slide Show › Set Up Slide Show and Presenter
+// View (the GUI's): the toggle is the daemon's setting, a show starts in
+// the presenter view with it, V and Alt+F5 switch to the slide and back.
+func TestPresenterInTheShow(t *testing.T) {
+	d, app, s := start(t, 100, []uitest.Option{uitest.WithGraphics(input.GraphicsOff, 0, 0)}, false)
+	wait(t, d, "the first deck", func() bool { return app.current != nil && app.current.mirror.Ready() })
+	id := app.current.mirror.Session.ID
+	d.App.Do(func() { app.newDeck("harbour") })
+	wait(t, d, "the theme's deck", func() bool {
+		return app.current != nil && app.current.mirror.Session.ID != id && app.current.view != nil && app.current.mirror.Ready()
+	})
+	if app.ui.Ribbon.Location("slideshow.setup") == "" || app.ui.Ribbon.Location("slideshow.presenter") == "" {
+		t.Fatal("no Set Up Slide Show or Presenter View in the ribbon (the GUI's)")
+	}
+	_ = app.ui.Registry.Run("slideshow.setup", commands.ViaButton)
+	d.Settle()
+	if screen := shot(t, d, "tui-setup"); !strings.Contains(screen, "Set Up Slide Show") || !strings.Contains(screen, "Presenter view") {
+		t.Fatalf("Set Up Slide Show:\n%s", screen)
+	}
+	d.Press("escape")
+	d.Settle()
+	if strings.Contains(d.Screen(), "Set Up Slide Show") {
+		t.Fatalf("Set Up Slide Show still open:\n%s", d.Screen())
+	}
+	_ = app.ui.Registry.Run("slideshow.presenter", commands.ViaButton)
+	wait(t, d, "Presenter View on", func() bool {
+		st, _ := s.State(context.Background())
+		return st.Settings.Presenter && app.state.Settings.Presenter
+	})
+	d.Press("f5")
+	wait(t, d, "the show in the presenter view", func() bool {
+		return app.show != nil && app.show.presenter && strings.Contains(d.Screen(), "who you are")
+	})
+	shot(t, d, "tui-show-presenter")
+	d.Press("v")
+	wait(t, d, "V: the slide", func() bool { return !app.show.presenter && strings.Contains(d.Screen(), "Presentation title") })
+	d.Press("alt+f5")
+	wait(t, d, "Alt+F5: the presenter view again", func() bool { return app.show.presenter })
+	d.Press("escape")
+	wait(t, d, "the show ended", func() bool { st, _ := s.State(context.Background()); return app.show == nil && len(st.Shows) == 0 })
+	_ = app.ui.Registry.Run("slideshow.presenter", commands.ViaButton)
+	wait(t, d, "Presenter View off", func() bool { return !app.state.Settings.Presenter })
+}

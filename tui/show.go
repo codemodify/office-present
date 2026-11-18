@@ -79,7 +79,9 @@ func (thisRef *tuiApp) openShow() {
 	if thisRef.show != nil || thisRef.current == nil {
 		return
 	}
-	s := &showScreen{t: thisRef, d: thisRef.current}
+	// Slide Show › Presenter View on: the show starts in the presenter
+	// view (the GUI's with one screen; V or Alt+F5 switches)
+	s := &showScreen{t: thisRef, d: thisRef.current, presenter: thisRef.state.Settings.Presenter}
 	s.SetFocusable(true)
 	s.SetName("slide show")
 	if run := thisRef.running(); run != nil {
@@ -123,6 +125,9 @@ type showScreen struct {
 	show   deckapi.Show
 	told   time.Time
 	digits string
+	// presenter shows the presenter view in the show's place (the GUI's
+	// with one screen: V or Alt+F5 switches)
+	presenter bool
 	// what was drawn for the key: the slide laid out, its picture
 	key     string
 	laid    *render.Result
@@ -166,6 +171,11 @@ func clock(d time.Duration) string {
 
 // Paint draws the slide and the status line.
 func (thisRef *showScreen) Paint(p *ui.Painter) {
+	if thisRef.presenter {
+		s := thisRef.show
+		paintPresenter(p, &s, thisRef.d.mirror.Session.Title, thisRef.told, thisRef.digits)
+		return
+	}
 	size := p.Size()
 	black := ui.Style{Foreground: colors.RGB(230, 230, 230), Background: colors.RGB(0, 0, 0)}
 	p.Fill(ui.Rect{Width: size.Width, Height: size.Height}, black)
@@ -256,6 +266,12 @@ func (thisRef *showScreen) Handle(ev ui.Event) bool {
 			return true
 		}
 		return false
+	}
+	if mods := k.Modifiers &^ input.Locks; k.Code == 'v' && mods == 0 || k.Code == input.KeyF5 && mods == input.Alt {
+		thisRef.presenter = !thisRef.presenter // the GUI's V and Alt+F5
+		thisRef.key, thisRef.picture = "", nil
+		thisRef.Invalidate()
+		return true
 	}
 	return showKey(k, &thisRef.digits, thisRef.show, thisRef.Invalidate, func(action string, n int) { thisRef.t.present(action, n) })
 }
@@ -359,10 +375,16 @@ func (thisRef *presenterScreen) set(state deckapi.State) {
 func (thisRef *presenterScreen) Measure(c ui.Constraints) ui.Size { return c.Max }
 
 func (thisRef *presenterScreen) Paint(p *ui.Painter) {
+	paintPresenter(p, thisRef.show, thisRef.title, thisRef.told, thisRef.digits)
+}
+
+// paintPresenter draws the presenter view of a show (nil: none runs):
+// the presenter's terminal's (--presenter) and the show's own in the
+// presenter view (V, Alt+F5).
+func paintPresenter(p *ui.Painter, s *deckapi.Show, title string, told time.Time, digits string) {
 	size := p.Size()
 	th := p.Theme()
 	p.Fill(ui.Rect{Width: size.Width, Height: size.Height}, th.Background)
-	s := thisRef.show
 	if s == nil {
 		p.Text(1, 1, "Presenter view", th.Title)
 		p.Text(1, 3, "Waiting for a slide show to start: F5 in any office-present window.", th.Text)
@@ -372,7 +394,7 @@ func (thisRef *presenterScreen) Paint(p *ui.Painter) {
 	if s.Paused {
 		paused = " (paused)"
 	}
-	top := thisRef.title + "   " + time.Now().Format("15:04") + "   " + clock(elapsed(*s, thisRef.told)) + paused
+	top := title + "   " + time.Now().Format("15:04") + "   " + clock(elapsed(*s, told)) + paused
 	p.Text(1, 0, top, th.Title)
 	where := "Slide " + strconv.Itoa(s.Number) + " of " + strconv.Itoa(s.Total)
 	if s.ClicksLeft > 0 {
@@ -424,8 +446,8 @@ func (thisRef *presenterScreen) Paint(p *ui.Painter) {
 		}
 	}
 	help := "Space next  Backspace back  B black  W white  P pause  R reset  Esc end"
-	if thisRef.digits != "" {
-		help = "Go to slide " + thisRef.digits + " (Enter)"
+	if digits != "" {
+		help = "Go to slide " + digits + " (Enter)"
 	}
 	p.Text(1, size.Height-1, help, th.Muted)
 }

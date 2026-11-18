@@ -29,7 +29,8 @@ import {
 import type { Block, EditInput, OpenInput, Place, Presentations, Run, Session, Shape, Show, State, Template, Text, View } from "./deckapi.ts";
 import { endOf, placeSelection, render, selectionOf } from "./editor.ts";
 import { applyTheme, closeMenus, menuShown, showMenu, showPanel, showSettings, type MenuItem } from "./filemenu.ts";
-import { menuBarKey, setMenuBar, setupCollapse, tabKeys, toggleCollapsed, type BarItem, type BarTab } from "./shell.ts";
+import { commands as commandList, itemTips, tabs as tabsInfo, type CommandInfo } from "./commands.ts";
+import { dropRibbon, firstKey, menuBarKey, onAltAlone, setMenuBar, setupCollapse, toggleCollapsed, type BarItem, type BarTab } from "./shell.ts";
 
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
 const stage = $("stage");
@@ -752,6 +753,10 @@ const keys: Record<string, () => void> = {
 	"ctrl+e": () => edit("home.align.center"),
 	"ctrl+l": () => edit("home.align.left"),
 	"ctrl+r": () => edit("home.align.right"),
+	"ctrl+j": () => edit("home.align.justify"),
+	"ctrl+alt+s": () => edit("home.strike"),
+	"ctrl+=": () => edit("home.subscript"),
+	"ctrl+shift+=": () => edit("home.superscript"),
 	"ctrl+shift+l": () => edit("home.bullets"),
 	"ctrl+z": () => undoRedo(true),
 	"ctrl+y": () => undoRedo(false),
@@ -773,6 +778,7 @@ const keys: Record<string, () => void> = {
 	"ctrl+f1": () => toggleCollapsed(),
 	"alt+f": () => showFileMenu(),
 	"alt+q": () => search(),
+	"f10": () => startTips(),
 	"f5": () => present(-1),
 	"shift+f5": () => present(slide),
 	"pagedown": () => goTo(slide + 1),
@@ -870,6 +876,10 @@ document.addEventListener("keydown", (event) => {
 	const name = keyName(event);
 	if (mode !== "edit" || !$("show").hidden) {
 		showKeys(event, name);
+		return;
+	}
+	if (tipKey(event)) {
+		event.preventDefault();
 		return;
 	}
 	if (menuBarKey(event)) return; // Alt and a menu's letter: the classic menu bar's
@@ -1010,6 +1020,7 @@ interface Item {
 	pick?: (value: string) => void; // a drop-down's choice (else by its id)
 	options?: () => [string, string][]; // a value box (font, size): its values and words
 	value?: () => string; // a value box's value now
+	gallery?: string; // a gallery's command (its first item carries the gallery's key tip)
 }
 
 // fontColours are the font colour menu's (office-shared docedit's
@@ -1221,10 +1232,12 @@ function groups(of: string = tab): Item[][] {
 	switch (of) {
 		case "home":
 			return [
-				[{ id: "home.paste", label: "Paste", title: "Paste (Ctrl+V)", basic: true, run: () => toast("Paste with Ctrl+V: browsers keep the clipboard to the keyboard") }],
+				[{ id: "home.paste", label: "Paste", title: "Paste (Ctrl+V)", basic: true, run: () => toast("Paste with Ctrl+V: browsers keep the clipboard to the keyboard") },
+					{ id: "home.cut", label: "Cut", title: "Cut (Ctrl+X)", basic: true, run: () => clipboard(true), enabled: has },
+					{ id: "home.copy", label: "Copy", title: "Copy (Ctrl+C)", basic: true, run: () => clipboard(false), enabled: has }],
 				[{ id: "home.newslide", label: "New slide", title: "New slide (Ctrl+M)", basic: true, run: () => edit(CommandNewSlide), enabled: has },
-					{ id: "newslide", label: "New slide…", basic: true, run: () => undefined, enabled: has, choices: layouts.map(([value, label]) => ({ value, label })) },
-					{ id: "layout", label: "Layout…", basic: true, run: () => undefined, enabled: has, choices: layouts.map(([value, label]) => ({ value, label })) },
+					{ id: "home.newslidegallery", label: "Layouts", basic: true, run: () => undefined, enabled: has, choices: layouts.map(([value, label]) => ({ value, label })) },
+					{ id: "home.layout", label: "Layout", basic: true, run: () => undefined, enabled: has, choices: layouts.map(([value, label]) => ({ value, label })) },
 					{ id: "home.duplicate", label: "Duplicate", title: "Duplicate slide (Ctrl+D)", basic: true, run: () => edit("home.duplicate"), enabled: has },
 					{ id: "home.deleteslide", label: "Delete slide", run: () => edit("home.deleteslide"), enabled: () => (view?.slides?.length ?? 0) > 1 },
 					{ id: "home.section", label: "Section", run: section, enabled: has }],
@@ -1233,63 +1246,73 @@ function groups(of: string = tab): Item[][] {
 				{ id: "home.fontsize", label: "Font size", basic: true, options: () => fontSizes.map((v): [string, string] => [v, v]), value: () => fontAt().size,
 					pick: (v) => edit(CommandFontSize, { text: v }), run: () => undefined, enabled: textHere },
 				mark("home.bold", "B", "Bold (Ctrl+B)", "b"), mark("home.italic", "I", "Italic (Ctrl+I)", "i"), mark("home.underline", "U", "Underline (Ctrl+U)", "u"),
-					mark("home.strike", "S", "Strikethrough", "s", false), mark("home.subscript", "x₂", "Subscript", "", false), mark("home.superscript", "x²", "Superscript", "", false),
-					{ id: "home.color", label: "Font colour…", basic: true, run: () => undefined, enabled: textHere, pick: (v) => edit("home.color." + v),
+					mark("home.strike", "S", "Strikethrough (Ctrl+Alt+S)", "s", false), mark("home.subscript", "x₂", "Subscript (Ctrl+=)", "", false),
+					mark("home.superscript", "x²", "Superscript (Ctrl+Shift+=)", "", false),
+					{ id: "home.color", label: "Font colour", basic: true, run: () => undefined, enabled: textHere, pick: (v) => edit("home.color." + v),
 						choices: [{ value: "auto", label: "Automatic" }, ...fontColours.map(([value, label]) => ({ value, label }))] }],
 				[plain("home.bullets", "Bullets", "Bullets (Ctrl+Shift+L)"), plain("home.numbering", "Numbering"),
 					plain("home.align.left", "Left", "Align left (Ctrl+L)"), plain("home.align.center", "Center", "Center (Ctrl+E)"),
-					plain("home.align.right", "Right", "Align right (Ctrl+R)"), plain("home.align.justify", "Justify", undefined, false)],
-				[{ id: "shape", label: "Shapes…", basic: true, run: () => undefined, enabled: has, choices: shapes.map(([value, label]) => ({ value, label })) },
-					{ id: "arrange.front", label: "To front", basic: true, run: () => edit("arrange.front"), enabled: box },
-					{ id: "arrange.forward", label: "Forward", run: () => edit("arrange.forward"), enabled: box },
-					{ id: "arrange.backward", label: "Backward", run: () => edit("arrange.backward"), enabled: box },
-					{ id: "arrange.back", label: "To back", basic: true, run: () => edit("arrange.back"), enabled: box },
-					{ id: "format.fill", label: "Shape Fill…", basic: true, run: () => undefined, enabled: formattable, pick: (v) => edit(CommandFill, { text: v }),
+					plain("home.align.right", "Right", "Align right (Ctrl+R)"), plain("home.align.justify", "Justify", "Justify (Ctrl+J)", false)],
+				[{ id: "home.shapes", label: "Shapes", basic: true, run: () => undefined, enabled: has, choices: shapes.map(([value, label]) => ({ value, label })) },
+					{ id: "arrange.front", label: "To front", title: "Bring to front (Ctrl+Shift+])", basic: true, run: () => edit("arrange.front"), enabled: box },
+					{ id: "arrange.forward", label: "Forward", title: "Bring forward (Ctrl+])", run: () => edit("arrange.forward"), enabled: box },
+					{ id: "arrange.backward", label: "Backward", title: "Send backward (Ctrl+[)", run: () => edit("arrange.backward"), enabled: box },
+					{ id: "arrange.back", label: "To back", title: "Send to back (Ctrl+Shift+[)", basic: true, run: () => edit("arrange.back"), enabled: box },
+					{ id: "format.fill", label: "Shape Fill", basic: true, run: () => undefined, enabled: formattable, pick: (v) => edit(CommandFill, { text: v }),
 						choices: [{ value: "none", label: "No fill" }, ...shapeColours.map(([value, label]) => ({ value, label }))] },
-					{ id: "format.outline", label: "Shape Outline…", basic: true, run: () => undefined, enabled: formattable, pick: (v) => edit(CommandOutline, { text: v }),
+					{ id: "format.outline", label: "Shape Outline", basic: true, run: () => undefined, enabled: formattable, pick: (v) => edit(CommandOutline, { text: v }),
 						choices: [{ value: "none", label: "No outline" }, ...shapeColours.map(([value, label]) => ({ value, label }))] },
-					{ id: "format.weight", label: "Outline Weight…", run: () => undefined, enabled: formattable, pick: (v) => edit(CommandOutlineWidth, { text: v }),
+					{ id: "format.weight", label: "Outline Weight", run: () => undefined, enabled: formattable, pick: (v) => edit(CommandOutlineWidth, { text: v }),
 						choices: outlineWidths.map((w) => ({ value: w, label: w.replace("pt", " pt") })) }],
 			];
-		case "insert":
+		case "insert": {
+			// the GUI's Insert (appui.tabs): Slides, Tables, Images,
+			// Illustrations, Text, Links, Table Layout
+			const tableSelected = () => selected.length === 1 && !!view?.shapes?.[selected[0]]?.table;
+			const tableEdit = (id: string, label: string, title: string, basic: boolean): Item =>
+				({ id, label, title, basic, run: () => tableLayout(id), enabled: tableSelected });
 			return [
-				[{ id: "home.newslide", label: "New slide", basic: true, run: () => edit(CommandNewSlide), enabled: has }],
-				[{ id: "table", label: "Table…", basic: true, run: () => undefined, enabled: has, choices: tableSizes.map((v) => ({ value: v, label: v.replace("x", " × ") + " table" })) },
-					{ id: "table.edit", label: "Edit table", title: "The selected table's cells (Enter)", basic: true, run: () => editGrid(selected[0]), enabled: () => selected.length === 1 && !!view?.shapes?.[selected[0]]?.table }],
+				[{ id: "home.newslide", label: "New slide", title: "New slide (Ctrl+M)", basic: true, run: () => edit(CommandNewSlide), enabled: has }],
+				[{ id: "insert.tables", label: "Table", basic: true, run: () => undefined, enabled: has, choices: tableSizes.map((v) => ({ value: v, label: v.replace("x", " × ") + " table" })) }],
 				[{ id: "insert.picture", label: "Picture", basic: true, run: () => $("picture").click(), enabled: has }],
-				[{ id: "chart", label: "Chart…", basic: true, run: () => undefined, enabled: has, choices: chartTypes.map((v) => ({ value: v, label: title(v) + " chart" })) },
-					{ id: "chart.editdata", label: "Edit data", title: "The selected chart's type, title and data (Enter)", basic: true, run: () => editGrid(selected[0]), enabled: () => selected.length === 1 && !!view?.shapes?.[selected[0]]?.chart }],
-				[{ id: "insert.textbox", label: "Text box", basic: true, run: () => edit("insert.textbox"), enabled: has },
-					{ id: "shape", label: "Shapes…", basic: true, run: () => undefined, enabled: has, choices: shapes.map(([value, label]) => ({ value, label })) }],
+				[{ id: "insert.shapes", label: "Shapes", basic: true, run: () => undefined, enabled: has, choices: shapes.map(([value, label]) => ({ value, label })) },
+					{ id: "insert.charts", label: "Chart", basic: true, run: () => undefined, enabled: has, choices: chartTypes.map((v) => ({ value: v, label: title(v) + " chart" })) },
+					{ id: "chart.editdata", label: "Edit Data", title: "The selected chart's type, title and data (Enter)", basic: true, run: () => editGrid(selected[0]), enabled: () => selected.length === 1 && !!view?.shapes?.[selected[0]]?.chart }],
+				[{ id: "insert.textbox", label: "Text box", basic: true, run: () => edit("insert.textbox"), enabled: has }],
 				[{ id: "insert.link", label: "Link", title: "Link (Ctrl+K)", basic: true, run: insertLink, enabled: () => !!editing }],
+				[tableEdit("table.insertrow", "Row below", "Insert row below", true), tableEdit("table.insertrowabove", "Row above", "Insert row above", false),
+					tableEdit("table.insertcolumn", "Column right", "Insert column right", true), tableEdit("table.deleterow", "Delete row", "Delete row", true)],
 			];
+		}
 		case "design":
 			return [
-				templates.map((t) => ({ id: "theme." + t.id, label: t.title, title: t.description, basic: true, swatch: t.colors ?? [],
+				templates.map((t) => ({ id: "theme." + t.id, label: t.title, title: t.description, basic: true, swatch: t.colors ?? [], gallery: "design.themes",
 					run: () => edit(CommandTheme, { text: t.id }), checked: () => view?.theme === t.id, enabled: has })),
-				[{ id: "size.16:9", label: "16:9", title: "Widescreen", basic: true, run: () => edit(CommandSize, { text: "16:9" }), checked: () => view?.slideSize === "16:9", enabled: has },
-					{ id: "size.4:3", label: "4:3", title: "Standard", basic: true, run: () => edit(CommandSize, { text: "4:3" }), checked: () => view?.slideSize === "4:3", enabled: has }],
+				[{ id: "design.size16x9", label: "Widescreen (16:9)", basic: true, run: () => edit(CommandSize, { text: "16:9" }), checked: () => view?.slideSize === "16:9", enabled: has },
+					{ id: "design.size4x3", label: "Standard (4:3)", basic: true, run: () => edit(CommandSize, { text: "4:3" }), checked: () => view?.slideSize === "4:3", enabled: has }],
 			];
 		case "transitions":
 			return [
-				transitions.map((t) => ({ id: "transition." + t, label: title(t), run: () => edit(CommandTransition, { text: t }),
+				transitions.map((t) => ({ id: "transition." + t, label: title(t), gallery: "transitions.gallery", run: () => edit(CommandTransition, { text: t }),
 					checked: () => (info()?.transition || "none") === t, enabled: has })),
 				[{ id: "transitions.applyall", label: "Apply to all", run: () => edit(CommandTransitionAll, { text: info()?.transition || "none" }), enabled: has }],
 			];
 		case "animations":
-			return [effects.map((e) => ({ id: "animate." + e, label: title(e), run: () => edit(CommandAnimate, { text: e }),
+			return [effects.map((e) => ({ id: "animate." + e, label: title(e), gallery: "animations.gallery", run: () => edit(CommandAnimate, { text: e }),
 				checked: () => box() && (view?.shapes?.[selected[0]]?.animation || "none") === e, enabled: () => box() && !editing }))];
 		case "slideshow":
 			return [
-				[{ id: "slideshow.frombeginning", label: "From beginning", title: "From beginning (F5)", basic: true, run: () => present(-1), enabled: has },
-					{ id: "slideshow.fromcurrent", label: "From current", title: "From current slide (Shift+F5)", basic: true, run: () => present(slide), enabled: has }],
-				[{ id: "slideshow.presenter", label: "Presenter view", title: "Presenter view in a new window, or on a phone", basic: true, run: openPresenter, enabled: has },
+				[{ id: "slideshow.frombeginning", label: "From Beginning", title: "From beginning (F5)", basic: true, run: () => present(-1), enabled: has },
+					{ id: "slideshow.fromcurrent", label: "From Current Slide", title: "From current slide (Shift+F5)", basic: true, run: () => present(slide), enabled: has }],
+				[{ id: "slideshow.setup", label: "Set Up Slide Show", basic: true, run: setUpShow, enabled: () => !!state },
+					{ id: "slideshow.presenter", label: "Presenter View", title: "The presenter view when a show starts (the notes, the next slide, the timer)", basic: true,
+						run: () => setPresenter(!state?.settings.presenter), checked: () => !!state?.settings.presenter, enabled: () => !!state },
 					{ id: "slideshow.hide", label: "Hide slide", basic: true, run: () => edit("slideshow.hide"), checked: () => !!info()?.hidden, enabled: has }],
 			];
 		case "view":
 			return [
 				[{ id: "view.normal", label: "Normal", basic: true, run: () => setSorter(false), checked: () => !sorter, enabled: has },
-					{ id: "view.sorter", label: "Slide sorter", basic: true, run: () => setSorter(true), checked: () => sorter, enabled: has }],
+					{ id: "view.sorter", label: "Slide Sorter", basic: true, run: () => setSorter(true), checked: () => sorter, enabled: has }],
 				[{ id: "view.switchwindows", label: "Switch Windows", title: "Show another open presentation (Ctrl+F6, Ctrl+Shift+F6)", basic: true, run: () => switchWindows(), enabled: () => (state?.sessions?.length ?? 0) > 1 },
 					{ id: "view.menubar", label: "Menu bar", title: "The classic menu bar above the ribbon", run: () => setMenuBarOption(!state?.settings.menuBar),
 						checked: () => !!state?.settings.menuBar, enabled: () => !!state }],
@@ -1381,6 +1404,7 @@ function renderRibbon(): void {
 			}
 			if (item.choices) {
 				const select = document.createElement("select");
+				select.dataset.id = item.id;
 				select.setAttribute("aria-label", item.label);
 				const first = document.createElement("option");
 				first.textContent = item.label;
@@ -1411,6 +1435,8 @@ function renderRibbon(): void {
 				}
 			}
 			button.appendChild(document.createTextNode(item.label));
+			button.dataset.id = item.id;
+			if (item.gallery && !element.querySelector(`[data-gallery="${item.gallery}"]`)) button.dataset.gallery = item.gallery;
 			button.title = item.title ?? item.label;
 			if (item.class) button.className = item.class;
 			if (item.checked) button.setAttribute("aria-pressed", String(item.checked()));
@@ -1428,12 +1454,224 @@ function renderRibbon(): void {
 // choose runs a drop-down's choice (the ribbon's select, the menu bar's row).
 function choose(item: Item, value: string): void {
 	if (item.pick) item.pick(value);
-	else if (item.id === "newslide") edit(CommandNewSlide, { text: value });
-	else if (item.id === "layout") edit(CommandLayout, { text: value });
-	else if (item.id === "shape") edit(CommandShape, { text: value });
-	else if (item.id === "table") edit(CommandTable, { text: value });
-	else if (item.id === "chart") edit(CommandChart, { text: value });
+	else if (item.id === "home.newslidegallery") edit(CommandNewSlide, { text: value });
+	else if (item.id === "home.layout") edit(CommandLayout, { text: value });
+	else if (item.id === "home.shapes" || item.id === "insert.shapes") edit(CommandShape, { text: value });
+	else if (item.id === "insert.tables") edit(CommandTable, { text: value });
+	else if (item.id === "insert.charts") edit(CommandChart, { text: value });
 }
+
+// clipboard is Home › Cut and Copy (the GUI's buttons; Ctrl+X, Ctrl+C):
+// the text selected where a caret is (the browser's own cut and copy, so
+// the text's cut goes through the daemon as Ctrl+X does), else the
+// shapes selected, else in the sorter the slide shown.
+function clipboard(cut: boolean): void {
+	if (editing || document.activeElement === notesText) {
+		document.execCommand(cut ? "cut" : "copy");
+		return;
+	}
+	if (sorter) void copySlides(cut).catch(failed);
+	else if (selected.length > 0) void copyShapes(cut).catch(failed);
+}
+
+// tableLayout is Insert › Table Layout on the selected table (the GUI's
+// table.insertrow, table.insertrowabove, table.insertcolumn,
+// table.deleterow, which act at the caret's cell): the page puts no caret
+// in a table's cells (they are edited in Edit Table), so they act as with
+// the caret in the table's last cell, as one command (one undo step).
+function tableLayout(id: string): void {
+	const i = selected[0];
+	const table = view?.shapes?.[i]?.table;
+	if (selected.length !== 1 || !table || table.length === 0) return;
+	let rows = table.map((r) => [...(r ?? [])]);
+	const width = Math.max(...rows.map((r) => r.length));
+	const empty = () => Array.from({ length: width }, () => "");
+	switch (id) {
+		case "table.insertrow":
+			rows.push(empty());
+			break;
+		case "table.insertrowabove":
+			rows.splice(rows.length - 1, 0, empty());
+			break;
+		case "table.insertcolumn":
+			rows = rows.map((r) => [...r, ""]);
+			break;
+		case "table.deleterow":
+			if (rows.length < 2) return;
+			rows.pop();
+			break;
+	}
+	edit(CommandTableCells, { text: JSON.stringify(rows) }, { slide, shapes: [i], selection: { anchor: { c: "", at: 0 }, head: { c: "", at: 0 } } });
+}
+
+// setPresenter is Slide Show › Presenter View (the GUI's toggle, kept in
+// the daemon's settings): a show starts in the presenter view.
+function setPresenter(on: boolean): void {
+	if (!api || !state) return;
+	const next = { ...state.settings, presenter: on };
+	state.settings = next;
+	renderRibbon();
+	api.SetSettings(next).catch(failed);
+}
+
+// setUpShow is Slide Show › Set Up Slide Show (the GUI's dialog): where
+// the slides show, and the presenter view. A browser shows the slides in
+// its window, full screen; a second screen or a phone takes the presenter
+// view in a window of its own.
+function setUpShow(): void {
+	if (!state || document.querySelector("dialog#setup")) return;
+	const { dialog, body } = showPanel("setup", "Set Up Slide Show");
+	const where = document.createElement("p");
+	where.textContent = "Show the slides on: this window, full screen.";
+	const row = document.createElement("label");
+	const box = document.createElement("input");
+	box.type = "checkbox";
+	box.id = "setupPresenter";
+	box.checked = !!state.settings.presenter;
+	row.append(box, document.createTextNode(" Presenter view (the notes, the next slide, the timer)"));
+	const hint = document.createElement("p");
+	hint.className = "om-note";
+	hint.textContent = "With one window the presenter view is a switch in the show (V or Alt+F5). For another screen or a phone:";
+	const other = document.createElement("button");
+	other.type = "button";
+	other.textContent = "Presenter view in a new window";
+	other.addEventListener("click", () => {
+		dialog.close();
+		openPresenter();
+	});
+	const buttons = dialog.querySelector(".om-buttons") as HTMLElement; // the panel's: OK and Cancel, as the GUI's
+	const ok = document.createElement("button");
+	ok.type = "button";
+	ok.className = "primary";
+	ok.textContent = "OK";
+	ok.addEventListener("click", () => {
+		dialog.close();
+		if (box.checked !== !!state?.settings.presenter) setPresenter(box.checked);
+	});
+	const cancel = document.createElement("button");
+	cancel.type = "button";
+	cancel.textContent = "Cancel";
+	cancel.addEventListener("click", () => dialog.close());
+	buttons.replaceChildren(ok, cancel);
+	body.append(where, row, hint, other);
+	box.focus();
+}
+
+// --- key tips: Alt alone (pressed and let go) or F10, then letters (the GUI's) ---
+
+let tipsLevel = 0; // 0: none, 1: the tabs, 2: the tab's controls
+let tipsTyped = "";
+
+function layerName(): string {
+	return state?.settings.advanced ? "advanced" : "basic";
+}
+
+// tipTargets are the elements the level's tips sit on, with their tips (a
+// gallery's on its first item).
+function tipTargets(): [HTMLElement, string][] {
+	const out: [HTMLElement, string][] = [];
+	if (tipsLevel === 1) {
+		for (const t of tabsInfo[layerName()] ?? []) {
+			if (t.id === "file") continue; // no key tip on File: Alt+F (the GUI's, the owner 2026-11-15/17)
+			const element = document.querySelector<HTMLElement>(`nav.tabs [data-tab="${t.id}"]`);
+			if (element && !element.hidden) out.push([element, t.tip]);
+		}
+	} else if (tipsLevel === 2) {
+		const tips = itemTips[layerName()]?.[tab] ?? {};
+		for (const element of $("ribbon").querySelectorAll<HTMLElement>("[data-id]")) {
+			const tip = tips[element.dataset.gallery ?? element.dataset.id ?? ""];
+			if (tip) out.push([element, tip]);
+		}
+	}
+	return out;
+}
+
+function drawTips(): void {
+	for (const badge of document.querySelectorAll(".keytip")) badge.remove();
+	for (const [element, tip] of tipTargets()) {
+		if (!tip.startsWith(tipsTyped)) continue;
+		const badge = document.createElement("span");
+		badge.className = "keytip";
+		badge.textContent = tip;
+		badge.setAttribute("aria-hidden", "true");
+		const r = element.getBoundingClientRect();
+		badge.style.left = `${r.left + r.width / 2 - 8}px`;
+		badge.style.top = `${r.bottom - 6}px`;
+		document.body.appendChild(badge);
+	}
+	document.body.classList.toggle("tips", tipsLevel > 0);
+}
+
+function startTips(): void {
+	if (mode !== "edit" || !$("show").hidden) return;
+	tipsLevel = 1;
+	tipsTyped = "";
+	drawTips();
+}
+
+function stopTips(): void {
+	tipsLevel = 0;
+	tipsTyped = "";
+	drawTips();
+}
+
+// tipKey takes a key while the tips show: a letter of a tip, Escape a
+// level back; true when it took it.
+function tipKey(event: KeyboardEvent): boolean {
+	if (tipsLevel === 0) return false;
+	if (event.key === "Escape") {
+		tipsTyped = "";
+		tipsLevel--;
+		drawTips();
+		return true;
+	}
+	if (event.key.length !== 1 || event.ctrlKey || event.metaKey) {
+		if (event.key !== "Alt") stopTips();
+		return event.key === "Alt";
+	}
+	tipsTyped += event.key.toUpperCase();
+	const targets = tipTargets();
+	const hit = targets.find(([, tip]) => tip === tipsTyped);
+	if (hit) {
+		const [element] = hit;
+		if (tipsLevel === 1) {
+			tab = element.dataset.tab ?? tab;
+			renderRibbon();
+			dropRibbon(); // a collapsed ribbon shows its controls' tips
+			tipsLevel = 2;
+			tipsTyped = "";
+			drawTips();
+			return true;
+		}
+		stopTips();
+		if (element.tagName === "SELECT") {
+			element.focus();
+			try {
+				(element as HTMLSelectElement & { showPicker?: () => void }).showPicker?.();
+			} catch {
+				// a picker shown only on a click: the focus says where it is
+			}
+		} else if (element.dataset.gallery) {
+			element.focus(); // a gallery: its items, to pick from
+		} else {
+			element.click();
+		}
+		return true;
+	}
+	if (!targets.some(([, tip]) => tip.startsWith(tipsTyped))) tipsTyped = "";
+	drawTips();
+	return true;
+}
+
+// Alt alone (pressed, then let go with nothing between) shows the tips, or
+// takes them away; so does F10.
+onAltAlone(() => {
+	if (mode !== "edit" || !$("show").hidden || menuShown() || document.querySelector("dialog[open]")) return;
+	if (tipsLevel > 0) stopTips();
+	else startTips();
+});
+window.addEventListener("blur", stopTips);
+window.addEventListener("resize", () => tipsLevel > 0 && drawTips());
 
 for (const button of document.querySelectorAll<HTMLElement>("nav.tabs [data-tab]")) {
 	button.addEventListener("click", () => {
@@ -1451,37 +1689,46 @@ setupCollapse("office-present", $("ribbon"), $("tabs"));
 const tabNames: [string, string][] = [["home", "Home"], ["insert", "Insert"], ["design", "Design"], ["transitions", "Transitions"],
 	["animations", "Animations"], ["slideshow", "Slide Show"], ["view", "View"]];
 
-// itemWords are an item's full words: a short label's from its title ("B": "Bold").
-function itemWords(item: Item): string {
-	const label = item.label.replace(/…$/, "");
-	if (label.length > 2 || !item.title) return label;
-	return item.title.replace(/ \(.*$/, "");
+// itemWords are an item's words as the GUI's menus say them: its
+// command's label (the registry's, commands.ts), else its own.
+function itemWords(id: string, label: string): string {
+	return commandList.find((c) => c.id === id)?.label ?? label.replace(/…$/, "");
 }
 
-// itemKey is the GUI key the item's title names, if a tab can take it.
-function itemKey(item: Item): string | undefined {
-	const named = /\(((?:Ctrl|Alt|Shift|F\d)[^),;:]*)\)/.exec(item.title ?? "")?.[1];
-	if (!named) return undefined;
-	return tabKeys([named.toLowerCase()]).length > 0 ? named : undefined;
+// itemKey is the item's command's first GUI key a tab can take.
+function itemKey(id: string): string | undefined {
+	return firstKey(commandList.find((c) => c.id === id)?.keys) || undefined;
 }
 
 function barTabs(): BarTab[] {
 	return tabNames.map(([id, label]) => ({
 		label,
-		groups: () => groups(id).map((group) => group.map((item): BarItem => {
-			const disabled = item.enabled ? !item.enabled() : !current;
-			if (item.options) {
-				return { label: item.label, box: true, disabled, run: () => {
-					tab = id;
-					renderRibbon();
-					$("ribbon").querySelector<HTMLElement>(`select[data-id="${item.id}"]`)?.focus();
-				} };
+		groups: () => groups(id).map((group) => {
+			const out: BarItem[] = [];
+			for (const item of group) {
+				const disabled = item.enabled ? !item.enabled() : !current;
+				const row: BarItem = item.options
+					? { label: itemWords(item.id, item.label), box: true, disabled, run: () => {
+						tab = id;
+						renderRibbon();
+						dropRibbon();
+						$("ribbon").querySelector<HTMLElement>(`select[data-id="${item.id}"]`)?.focus();
+					} }
+					: item.choices
+						? { label: itemWords(item.id, item.label), disabled, rows: item.choices.map((c) => ({ label: c.label, run: () => choose(item, c.value) })) }
+						: { label: itemWords(item.id, item.label), keys: itemKey(item.id), checked: item.checked?.(), disabled, run: () => item.run() };
+				// a gallery's items are one submenu, as the GUI's Menus() makes it
+				if (item.gallery) {
+					const last = out[out.length - 1];
+					const gallery = last?.rows && last.label === itemWords(item.gallery, item.gallery) ? last : undefined;
+					if (gallery) gallery.rows!.push(row);
+					else out.push({ label: itemWords(item.gallery, item.gallery), rows: [row] });
+					continue;
+				}
+				out.push(row);
 			}
-			if (item.choices) {
-				return { label: itemWords(item), disabled, rows: item.choices.map((c) => ({ label: c.label, run: () => choose(item, c.value) })) };
-			}
-			return { label: itemWords(item), keys: itemKey(item), checked: item.checked?.(), disabled, run: () => item.run() };
-		})),
+			return out;
+		}),
 	}));
 }
 
@@ -1924,23 +2171,69 @@ $("upload").addEventListener("change", async (event) => {
 	}
 });
 
-// search is the command search (Alt+Q): a command by its name.
+// extra are the registry's commands no ribbon item of the page runs, by id.
+const extra: Record<string, () => void> = {
+	"file.new": () => newDeck(""), "file.open": () => showOpen(), "file.save": () => save(), "file.saveas": () => saveAs(),
+	"file.exportpdf": () => download("pdf"), "file.handouts": () => download("pdf", 3), "file.notespages": () => download("pdf", 0, true),
+	"file.pictures": () => download("png"), "file.print": () => printPDF(0, false), "file.close": () => void closeDeck(),
+	"file.options": () => settings(), "edit.undo": () => undoRedo(true), "edit.redo": () => undoRedo(false),
+	"view.nextwindow": () => stepDeck(1), "view.previouswindow": () => stepDeck(-1), "transitions.applyall": () => edit(CommandTransitionAll, { text: view?.slides?.[slide]?.transition || "none" }),
+};
+
+// byPrefix are the commands of a family (a drop-down's or a gallery's
+// rows): the edit its id's last part makes.
+const byPrefix: [string, (rest: string) => void][] = [
+	["newslide.", (v) => edit(CommandNewSlide, { text: v })], ["layout.", (v) => edit(CommandLayout, { text: v })],
+	["theme.", (v) => edit(CommandTheme, { text: v })], ["shape.", (v) => edit(CommandShape, { text: v })],
+	["transition.", (v) => edit(CommandTransition, { text: v })], ["animate.", (v) => edit(CommandAnimate, { text: v })],
+	["design.size", (v) => edit(CommandSize, { text: v.replace("x", ":") })], ["format.weight.", (v) => edit(CommandOutlineWidth, { text: v })],
+	["home.color.", (v) => edit("home.color." + v)],
+];
+
+// action is what the page does for a command of the registry (the GUI's);
+// undefined for one it does not offer.
+function action(id: string): (() => void) | undefined {
+	if (extra[id]) return extra[id];
+	for (const [t] of tabNames) for (const group of groups(t)) for (const item of group) {
+		if (item.id !== id) continue;
+		if (item.options || item.choices) return () => openControl(t, id); // a box or a drop-down: shown on its tab
+		return item.run;
+	}
+	for (const [prefix, run] of byPrefix) if (id.startsWith(prefix)) return () => run(id.slice(prefix.length));
+	if (/^table\.\d+x\d+$/.test(id)) return () => edit(CommandTable, { text: id.slice(6) });
+	if (/^chart\./.test(id) && chartTypes.includes(id.slice(6))) return () => edit(CommandChart, { text: id.slice(6) });
+	const fill = /^format\.(fill|outline)\.(.+)$/.exec(id);
+	if (fill) {
+		const label = commandList.find((c) => c.id === id)?.label;
+		const value = fill[2] === "none" ? "none" : shapeColours.find(([, l]) => l === label)?.[0];
+		if (value) return () => edit(fill[1] === "fill" ? CommandFill : CommandOutline, { text: value });
+	}
+	if (id.startsWith("home.")) return () => edit(id); // the text's own (Highlight): the daemon's, at the place
+	return undefined;
+}
+
+// openControl shows a tab and opens a box or a drop-down of it.
+function openControl(tabID: string, id: string): void {
+	tab = tabID;
+	renderRibbon();
+	dropRibbon();
+	const element = $("ribbon").querySelector<HTMLSelectElement & { showPicker?: () => void }>(`select[data-id="${id}"]`);
+	if (!element) return;
+	element.focus();
+	try {
+		element.showPicker?.();
+	} catch {
+		// a picker shown only on a click: the focus says where it is
+	}
+}
+
+// search is the command search (Alt+Q, the GUI's): every command of the
+// registry the page offers, found by its words, keywords and place, with
+// its key; Up and Down walk them, Enter or a click runs one.
 function search(): void {
-	const names: Record<string, () => void> = {
-		"new slide": () => edit(CommandNewSlide), "duplicate slide": () => edit("home.duplicate"), "delete slide": () => edit("home.deleteslide"),
-		"bold": () => edit("home.bold"), "italic": () => edit("home.italic"), "underline": () => edit("home.underline"),
-		"bullets": () => edit("home.bullets"), "numbering": () => edit("home.numbering"), "text box": () => edit("insert.textbox"),
-		"picture": () => $("picture").click(), "link": insertLink, "section": section, "hide slide": () => edit("slideshow.hide"),
-		"present": () => present(-1), "present from current slide": () => present(slide), "presenter view": openPresenter,
-		"save": save, "save as": () => saveAs(), "export pdf": () => download("pdf"), "handouts": () => download("pdf", 3),
-		"notes pages": () => download("pdf", 0, true), "export picture": () => download("png"), "print": () => printPDF(0, false),
-		"new": () => newDeck(""), "open": () => showOpen(), "settings": () => settings(), "close": closeDeck,
-		"advanced": () => setAdvanced(!state?.settings.advanced), "menu bar": () => setMenuBarOption(!state?.settings.menuBar), "undo": () => undoRedo(true), "redo": () => undoRedo(false),
-	};
-	for (const t of templates) names["theme " + t.title.toLowerCase()] = () => edit(CommandTheme, { text: t.id });
-	// a dialog, the GUI's search: the commands found as typed, Up and Down
-	// walk them, Enter or a click runs one (was the browser's prompt)
 	if (document.querySelector("dialog#search")) return;
+	const advanced = !!state?.settings.advanced;
+	const offered = commandList.filter((c) => action(c.id));
 	const { dialog, body } = showPanel("search", "Search for a command");
 	const input = document.createElement("input");
 	input.type = "text";
@@ -1952,27 +2245,42 @@ function search(): void {
 	list.className = "om-list";
 	list.setAttribute("role", "listbox");
 	body.append(input, list);
-	let shown: string[] = [];
+	let shown: CommandInfo[] = [];
 	let at = 0;
-	const run = (name: string) => {
+	const rank = (c: CommandInfo, q: string): number => {
+		const label = c.label.toLowerCase();
+		if (!q) return 5;
+		if (label.startsWith(q)) return 0;
+		if (label.split(/\s+/).some((w) => w.startsWith(q))) return 1;
+		if (q.split(/\s+/).every((w) => label.includes(w))) return 2;
+		if ((c.keywords ?? []).some((k) => k.startsWith(q) || q.split(/\s+/).every((w) => k.includes(w)))) return 3;
+		if ((c.place ?? "").toLowerCase().includes(q)) return 4;
+		return -1;
+	};
+	const run = (c: CommandInfo) => {
 		dialog.close();
-		names[name]();
+		action(c.id)?.();
 	};
 	const draw = () => {
 		const q = input.value.trim().toLowerCase();
-		const all = Object.keys(names);
-		shown = !q ? all : [...all.filter((n) => n.startsWith(q)), ...all.filter((n) => !n.startsWith(q) && n.split(" ").some((w) => w.startsWith(q))),
-			...all.filter((n) => !n.startsWith(q) && !n.split(" ").some((w) => w.startsWith(q)) && n.includes(q))];
-		shown = shown.slice(0, 12);
+		shown = offered.map((c) => ({ c, r: rank(c, q) })).filter((x) => x.r >= 0)
+			.sort((a, b) => a.r - b.r || a.c.label.localeCompare(b.c.label)).map((x) => x.c).slice(0, 12);
 		at = Math.min(at, Math.max(shown.length - 1, 0));
-		list.replaceChildren(...shown.map((name, i) => {
+		list.replaceChildren(...shown.map((c, i) => {
 			const row = document.createElement("button");
 			row.type = "button";
 			row.setAttribute("role", "option");
 			row.setAttribute("aria-selected", String(i === at));
-			row.textContent = name[0].toUpperCase() + name.slice(1);
+			const name = document.createElement("span");
+			name.textContent = c.label;
+			const where = document.createElement("span");
+			where.className = "om-note";
+			where.textContent = (c.place ? "  " + c.place : "") + (c.advanced && !advanced ? " (Advanced)" : "");
+			const key = document.createElement("kbd");
+			key.textContent = firstKey(c.keys);
+			row.append(name, where, key);
 			if (i === at) row.style.background = "var(--checked)";
-			row.addEventListener("click", () => run(name));
+			row.addEventListener("click", () => run(c));
 			return row;
 		}));
 		if (!shown.length && q) list.append(Object.assign(document.createElement("p"), { className: "om-note", textContent: `No command called “${input.value.trim()}”` }));
@@ -2214,6 +2522,10 @@ function present(from: number): void {
 	editing = null;
 	starting = true;
 	latest = undefined;
+	stopTips();
+	// Slide Show › Presenter View on: the show starts in the presenter
+	// view (the GUI's with one screen; V or Alt+F5 switches)
+	showPresenter = !!state?.settings.presenter;
 	enterShow();
 	api.Present({ session: current, action: ShowStart, slide: from }).then((show) => {
 		latest = show;
@@ -2228,7 +2540,9 @@ function present(from: number): void {
 function enterShow(): void {
 	const show = $("show");
 	show.hidden = false;
-	show.requestFullscreen?.().catch(() => undefined);
+	// the page full screen, not the show alone: the presenter view (V,
+	// Alt+F5) draws over the show in the same window
+	document.documentElement.requestFullscreen?.().catch(() => undefined);
 	renderShow();
 }
 
@@ -2236,6 +2550,10 @@ function enterShow(): void {
 // behind it takes the pointer again.
 function hideShow(): void {
 	$("show").hidden = true;
+	if (mode === "edit") {
+		showPresenter = false;
+		$("presenter").hidden = true;
+	}
 	if (document.fullscreenElement) document.exitFullscreen().catch(() => undefined);
 }
 
@@ -2265,9 +2583,49 @@ function openPresenter(): void {
 	window.open(`${location.pathname}#presenter/${current}`, `presenter-${current}`);
 }
 
+// showPresenter: the presenter view in the show's window (the GUI's with
+// one screen: V or Alt+F5 switches it, Slide Show › Presenter View starts
+// the show in it).
+let showPresenter = false;
+
+// notesScale is the presenter view's notes' size (+ and -, the GUI's).
+let notesScale = 1;
+
+function togglePresenter(): void {
+	if (mode !== "edit") return; // the audience's and the presenter's own windows
+	showPresenter = !showPresenter;
+	presenterKey = "";
+	if (!showPresenter) $("presenter").hidden = true;
+	showKey = "";
+	renderShow();
+}
+
+// showKeys are the show's keys (the GUI's, office-ux.md 5.4).
 function showKeys(event: KeyboardEvent, name: string): void {
 	const show = running();
 	switch (name) {
+		case "v": case "alt+f5":
+			event.preventDefault();
+			togglePresenter();
+			return;
+		case "p":
+			event.preventDefault();
+			step(show?.paused ? ShowResume : ShowPause);
+			return;
+		case "r":
+			event.preventDefault();
+			step(ShowReset);
+			return;
+		case "=": case "shift+=":
+			notesScale = Math.min(notesScale * 1.15, 4);
+			presenterKey = "";
+			renderShow();
+			return;
+		case "-":
+			notesScale = Math.max(notesScale / 1.15, 0.8);
+			presenterKey = "";
+			renderShow();
+			return;
 		case "space": case "arrowright": case "arrowdown": case "pagedown": case "n":
 			event.preventDefault();
 			step(ShowNext);
@@ -2279,7 +2637,7 @@ function showKeys(event: KeyboardEvent, name: string): void {
 				digits = "";
 			} else step(ShowNext);
 			return;
-		case "backspace": case "arrowleft": case "arrowup": case "pageup": case "p":
+		case "backspace": case "arrowleft": case "arrowup": case "pageup":
 			event.preventDefault();
 			if (digits && name === "backspace") digits = digits.slice(0, -1);
 			else step(ShowPrev);
@@ -2327,6 +2685,7 @@ function renderShow(): void {
 	const screen = $("show");
 	if (mode === "show") screen.hidden = false;
 	if (screen.hidden) return;
+	if (showPresenter && show && mode === "edit") renderPresenter(show);
 	if (!show) {
 		if (starting) return; // the show's state is on its way
 		if (mode === "edit") leaveShow();
@@ -2416,8 +2775,10 @@ function renderPresenter(show: Show | undefined): void {
 		side.className = "side";
 		const next = document.createElement("div");
 		next.className = "next";
+		const notes = text("notes", show.notes || "(no notes)");
+		notes.style.fontSize = `${Math.round(20 * notesScale)}px`;
 		side.append(text("muted", show.next >= 0 ? `Next: ${show.nextTitle || (show.next === show.slide ? "a build on this slide" : "")}` : "Next: end of slide show"), next,
-			text("muted", show.section ? `Notes · ${show.section}` : "Notes"), text("notes", show.notes || "(no notes)"));
+			text("muted", show.section ? `Notes · ${show.section}` : "Notes"), notes);
 		body.append(now, side);
 		const controls = document.createElement("div");
 		controls.className = "controls";
@@ -2468,7 +2829,7 @@ function tick(): void {
 }
 
 setInterval(() => {
-	if (mode === "presenter") tick();
+	if (mode === "presenter" || showPresenter) tick();
 }, 1000);
 
 window.addEventListener("hashchange", () => {

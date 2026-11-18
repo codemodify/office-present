@@ -168,3 +168,38 @@ func (thisRef *tuiApp) printDialog(what string) {
 	dialog = widgets.ShowDialog(thisRef.app, "Print", note, export, widgets.NewButton("Cancel", func() { dialog.Close() }))
 	dialog.SetWidth(ui.Cells(64))
 }
+
+// setPresenter is Slide Show › Presenter View (the GUI's toggle, the
+// daemon's Settings.Presenter): a show starts in the presenter view; a
+// show running here switches to it, or back.
+func (thisRef *tuiApp) setPresenter(on bool) {
+	s := thisRef.state.Settings
+	s.Presenter = on
+	thisRef.setSettings(s)
+	if thisRef.show != nil {
+		thisRef.show.presenter = on
+		thisRef.show.Invalidate()
+	}
+	thisRef.refresh()
+}
+
+// setUpShow is Slide Show › Set Up Slide Show (the GUI's dialog): where
+// the slides show (this terminal) and the presenter view; another
+// terminal takes the presenter view of its own (--presenter).
+func (thisRef *tuiApp) setUpShow() {
+	where := widgets.NewLabel("Show the slides on: this terminal, the whole of it.")
+	where.SetWrap(true)
+	view := widgets.NewCheckbox("Presenter view (the notes, the next slide, the timer)", thisRef.state.Settings.Presenter, nil)
+	view.SetName("setup-presenter")
+	hint := widgets.NewLabel("With one terminal the presenter view is a switch in the show (V or Alt+F5). For another screen: office-present-tui --presenter in a terminal there.")
+	hint.SetWrap(true)
+	var dialog *widgets.Dialog
+	ok := widgets.NewButton("OK", func() {
+		dialog.Close()
+		if view.Checked() != thisRef.state.Settings.Presenter {
+			thisRef.setPresenter(view.Checked())
+		}
+	})
+	dialog = widgets.ShowDialog(thisRef.app, "Set Up Slide Show", ui.Column(where, view, hint), ok, widgets.NewButton("Cancel", func() { dialog.Close() }))
+	dialog.SetWidth(ui.Cells(64))
+}
