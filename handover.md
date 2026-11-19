@@ -869,3 +869,30 @@ Table: the coordinating scratchpad's parity/office-present.md (Round 3).
 - **The page's Search button** (answer 18): "Search", tip "Search commands (Alt+Q)", as the GUI's button (an icon with that tip: the key only in the tip).
 - No change (as implemented): the page's table buttons act on the selected table's last cell (19), × in the TUI and page (16).
 - Gate: e2e/smoke/vm.py: the page's Search label and tip; the TUI: Ctrl+C does not quit, Alt+X does, the daemon and page go on. go test -race ./...; vet on linux, windows, darwin, freebsd. Pre-try gate (office-r3c): PASS.
+
+## 2026-11-19: Save As of a new file starts in Documents (the owner)
+The owner's decision (2026-11-19): Save As for a deck never saved starts
+in the user's real Documents folder, in the user's language, else home; a
+saved deck keeps starting in its own folder. Through goframework's
+`xtend-user/userdirs.DocumentsFolder()` (added for this: xtend-user 03812e4,
+ledger R336; xdg-user-dirs' user-dirs.dirs, Windows' Known Folders,
+macOS' ~/Documents).
+- **GUI:** gui/window.go `saveFolder()` for Save As, Export as PDF, handouts,
+  notes pages, Export slides as pictures and Save a copy (`folder()` stays
+  for Open and Insert Picture).
+- **TUI:** tui/app.go `saveFolder()` for the suggested paths of the same
+  (was the working folder).
+- **WUI:** the daemon reads the folder once at its start into the new
+  `State.SaveFolder` (`saveFolder`; a Documents folder made later is taken
+  at the next start); the page's Save As prompt (and the one before closing) suggests the name there
+  for a new deck (it saves on the daemon's machine, so it needed this);
+  its downloads go through the browser, unchanged. Page rebuilt
+  (wui/web/build.sh), the TypeScript API regenerated (go generate).
+- Open and the other pickers are unchanged.
+- **Tests:** TestSaveAsStartsInDocuments (gui, tui; each with its own HOME,
+  a translated folder through user-dirs.dirs, then a saved deck in its
+  own folder); e2e TestSmoke checks the daemon's SaveFolder in a home whose
+  user-dirs.dirs names "Documentos"; e2e/smoke/vm.py checks the GUI's
+  Save As dialog of a new deck opens in ~/Documents.
+- Checked: go test -race one package at a time; vet on linux, windows,
+  darwin, freebsd; pre-try gate (docsfolder, 2026-11-19): PASS.

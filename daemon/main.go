@@ -47,6 +47,7 @@ import (
 	"goframework.io/vfs"
 	disk "goframework.io/vfs-source-disk"
 	statefile "goframework.io/vfs-statefile"
+	"goframework.io/xtend-user/userdirs"
 )
 
 // Version is office-presentd's version; a release may set it with
@@ -154,9 +155,12 @@ func main() {
 			decks = service.New(service.Options{
 				Recovery: filepath.Join(places.State, "recovery"),
 				Home:     home,
-				Settings: kept,
-				Watch:    true,
-				Log:      a.Log.Warningf,
+				// read once, at the start: a Documents folder made later is
+				// taken at the next start
+				SaveFolder: userdirs.DocumentsFolder(),
+				Settings:   kept,
+				Watch:      true,
+				Log:        a.Log.Warningf,
 				// each change sets the newest state, under the service's lock
 				// (R13): a renderer never shows an older state after a newer one
 				Publish: func(state deckapi.State) {

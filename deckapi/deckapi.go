@@ -126,6 +126,11 @@ type State struct {
 	// Formats are the formats the daemon opens and saves, in Save As's
 	// order.
 	Formats []Format `json:"formats"`
+	// SaveFolder is where Save As starts for a deck never saved, on the
+	// daemon's machine: the user's Documents folder (in the user's
+	// language), else home (the owner, 2026-11-19). The page suggests the
+	// new deck's name there; a saved one keeps its own folder.
+	SaveFolder string `json:"saveFolder,omitempty"`
 	// Clients counts the renderers connected.
 	Clients int `json:"clients"`
 	// Fonts are the font families slides are laid out with (installed

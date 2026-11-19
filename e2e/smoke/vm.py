@@ -454,6 +454,9 @@ def smoke(s):
         s.wait("the show ended", lambda: len(gui.windows()) == 1, timeout=8)
     with s.step("GUI: Save on a new presentation asks for a name (Save As)"):
         click(gui, node(s, gui, "Save (Ctrl+S)"))
+        node(s, gui, "Save As", role="grouping")
+        start = node(s, gui, "Path", role="entry").get("text") or ""
+        s.check(start.startswith(str(docs)), "Save As of a new file starts in ~/Documents (the owner, 2026-11-19)", start)
         s.check(pick_file(s, gui, "Save As", docs / "gate.xdeck"), "the Save As dialog did not take the path typed on Return")
         s.wait_file(docs / "gate.xdeck")
         tab_shown(s, gui, "gate.xdeck")

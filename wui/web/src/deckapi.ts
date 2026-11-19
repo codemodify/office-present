@@ -313,6 +313,7 @@ export interface State {
 	shows?: Show[] | null;
 	settings: Settings;
 	formats: Format[] | null;
+	saveFolder?: string;
 	clients: number;
 	fonts?: string[] | null;
 	generics?: Record<string, string> | null;

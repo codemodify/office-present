@@ -1907,10 +1907,23 @@ function baseName(path: string): string {
 	return path.split(/[\\/]/).pop() ?? path;
 }
 
+// saveSuggestion is Save As's first answer: the file's path, else, for a
+// deck never saved, its title (with .xdeck) in the daemon's SaveFolder (the
+// user's Documents folder, else home: the owner, 2026-11-19), as the GUI
+// and the TUI suggest.
+function saveSuggestion(s: Session): string {
+	if (s.path) return s.path;
+	const name = /\.[^./\\]+$/.test(s.title) ? s.title : s.title + ".xdeck";
+	const folder = state?.saveFolder;
+	if (!folder) return name;
+	const separator = folder.includes("\\") && !folder.includes("/") ? "\\" : "/";
+	return folder.replace(/[\\/]+$/, "") + separator + name;
+}
+
 function saveAs(path?: string, confirm = false): void {
 	const s = session();
 	if (!api || !s) return;
-	const suggested = path ?? (s.path || s.title);
+	const suggested = path ?? saveSuggestion(s);
 	const name = path ?? window.prompt("Save As: the file's path on the daemon's machine (its extension picks the format: .xdeck .pptx .odp)", suggested.includes(".") ? suggested : suggested + ".xdeck");
 	if (!name) return;
 	queue = queue.then(async () => {
@@ -2077,7 +2090,7 @@ async function saveForClose(s: Session): Promise<boolean> {
 	if (!api) return false;
 	const result = await api.Save({ session: s.id });
 	if (!result.needsSaveAs) return true;
-	const suggested = s.path || s.title;
+	const suggested = saveSuggestion(s);
 	const name = window.prompt("Save As: the file's path on the daemon's machine (its extension picks the format: .xdeck .pptx .odp)", suggested.includes(".") ? suggested : suggested + ".xdeck");
 	if (!name) return false;
 	let saved = await api.SaveAs({ session: s.id, path: name, confirm: false });

@@ -22,6 +22,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -171,6 +172,20 @@ func TestSmoke(t *testing.T) {
 	var tui *tty
 	var id string
 
+	// the home's Documents folder, in the person's language where the
+	// system names it so (user-dirs.dirs): where Save As starts for a new
+	// file (the owner, 2026-11-19)
+	documents := filepath.Join(places.Home, "Documents")
+	if runtime.GOOS != "windows" && runtime.GOOS != "darwin" {
+		documents = filepath.Join(places.Home, "Documentos")
+		if err := os.WriteFile(filepath.Join(places.Config, "user-dirs.dirs"), []byte("XDG_DOCUMENTS_DIR=\"$HOME/Documentos\"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Mkdir(documents, 0o700); err != nil {
+		t.Fatal(err)
+	}
+
 	critical(t, "daemon starts in an empty home", func(t *testing.T) {
 		socket, _, _ = daemon(top, daemonBinary, places, port)
 		places.Set("OFFICE_PRESENT_WUI_LISTEN", page)
@@ -196,6 +211,12 @@ func TestSmoke(t *testing.T) {
 	critical(t, "web UI's WebSocket reaches the daemon", func(t *testing.T) {
 		web = connect(top, ctx, "ws://"+page+"/clients", "", "web") // as the page does: no token, the server adds the daemon's
 		web.wait(t, "the state through the web UI", func(s deckapi.State) bool { return s.Clients == 1 && len(s.Formats) > 0 })
+	})
+	step(t, "the daemon's Save As starts in the home's Documents folder", func(t *testing.T) {
+		if runtime.GOOS == "windows" {
+			t.Skip("Windows' Documents is the shell's Known Folder, not under HOME")
+		}
+		web.wait(t, "SaveFolder "+documents, func(s deckapi.State) bool { return s.SaveFolder == documents })
 	})
 	critical(t, "terminal UI opens a PowerPoint deck", func(t *testing.T) {
 		tui = startTTY(top, "tui", tuiBinary, places.Environ(), "--daemon", socket, "--open", pptx)

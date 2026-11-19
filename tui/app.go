@@ -17,6 +17,7 @@ import (
 	"github.com/codemodify/office-shared/ui/slideedit"
 	ui "goframework.io/terminal-ui"
 	widgets "goframework.io/terminal-ui-widgets"
+	"goframework.io/xtend-user/userdirs"
 )
 
 // tuiApp is the terminal UI: one ribbon over the deck shown, the other
@@ -509,8 +510,8 @@ func (thisRef *tuiApp) hooks() appui.Hooks {
 		},
 		Checked: map[string]func() bool{"view.menubar": func() bool { return thisRef.ui.Ribbon.Prefs().MenuBar },
 			"slideshow.presenter": func() bool { return thisRef.state.Settings.Presenter },
-			"view.sorter": func() bool { return thisRef.current != nil && thisRef.current.sorter != nil },
-			"view.normal": func() bool { return thisRef.current == nil || thisRef.current.sorter == nil }},
+			"view.sorter":         func() bool { return thisRef.current != nil && thisRef.current.sorter != nil },
+			"view.normal":         func() bool { return thisRef.current == nil || thisRef.current.sorter == nil }},
 		Enabled: map[string]func() bool{"file.new": always, "file.open": always, "file.options": always, "view.menubar": always,
 			"slideshow.presenter": always, "slideshow.setup": always,
 			"view.switchwindows": always, "view.nextwindow": always, "view.previouswindow": always,
@@ -552,6 +553,16 @@ func (thisRef *tuiApp) pick(title string, mode widgets.FileChoice, done func(pat
 			done(filepath.Join(root, filepath.FromSlash(paths[0])))
 		}
 	})
+}
+
+// saveFolder is where Save As, Export and Save a copy start: the deck's
+// folder, else, for a deck never saved, the user's Documents folder (in
+// the user's language), else home, as the GUI's (the owner, 2026-11-19).
+func (thisRef *tuiApp) saveFolder() string {
+	if m := thisRef.m(); m != nil && m.Session.Path != "" {
+		return filepath.Dir(m.Session.Path)
+	}
+	return userdirs.DocumentsFolder()
 }
 
 func (thisRef *tuiApp) folder() string {
@@ -599,7 +610,7 @@ func (thisRef *tuiApp) suggested(ext string) string {
 			}
 		}
 	}
-	return filepath.Join(thisRef.folder(), name+ext)
+	return filepath.Join(thisRef.saveFolder(), name+ext)
 }
 
 func (thisRef *tuiApp) saveAs() {

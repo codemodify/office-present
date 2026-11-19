@@ -43,6 +43,9 @@ type Options struct {
 	Recovery string
 	// Home is where Files starts, the user's home folder.
 	Home string
+	// SaveFolder is the State's SaveFolder: where Save As starts for a
+	// deck never saved (the daemon's userdirs.DocumentsFolder).
+	SaveFolder string
 	// Publish tells every renderer the newest state; it is called under
 	// the service's lock, so it must not wait (clienthost's SetState
 	// never does).
@@ -171,7 +174,8 @@ func (thisRef *Service) publishLocked() { thisRef.options.Publish(thisRef.stateL
 
 func (thisRef *Service) stateLocked() deckapi.State {
 	state := deckapi.State{Settings: thisRef.settings, Formats: formats.List, Clients: thisRef.clients,
-		Sessions: []deckapi.Session{}, Fonts: fonts.Shared().Families(), Generics: fonts.Shared().Generics()}
+		Sessions: []deckapi.Session{}, Fonts: fonts.Shared().Families(), Generics: fonts.Shared().Generics(),
+		SaveFolder: thisRef.options.SaveFolder}
 	for _, id := range thisRef.order {
 		s := thisRef.sessions[id]
 		state.Sessions = append(state.Sessions, s.info())

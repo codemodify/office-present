@@ -22,6 +22,7 @@ import (
 	printing "goframework.io/desktop-ui-print"
 	widgets "goframework.io/desktop-ui-widgets"
 	"goframework.io/desktop-ui/widget"
+	"goframework.io/xtend-user/userdirs"
 )
 
 // deckWindow is a window showing one deck: the ribbon over the canvas
@@ -444,6 +445,16 @@ func (thisRef *deckWindow) folder() string {
 	return home
 }
 
+// saveFolder is where Save As, Export and Save a copy start: the deck's
+// folder, else, for a deck never saved, the user's Documents folder (in
+// the user's language), else home (the owner, 2026-11-19).
+func (thisRef *deckWindow) saveFolder() string {
+	if p := thisRef.mirror.Session.Path; p != "" {
+		return filepath.Dir(p)
+	}
+	return userdirs.DocumentsFolder()
+}
+
 // fileDialog asks for a file: the desktop's own dialog where there is
 // one, else the toolkit's.
 func (thisRef *deckWindow) fileDialog(options widgets.FileDialogOptions, picked func(path string)) {
@@ -491,7 +502,7 @@ func (thisRef *deckWindow) saveAsThen(format string, then func()) {
 			ext = f.Ext
 		}
 	}
-	thisRef.fileDialog(widgets.FileDialogOptions{Title: "Save As", Mode: widgets.FileSave, Path: thisRef.folder(), Name: name + ext,
+	thisRef.fileDialog(widgets.FileDialogOptions{Title: "Save As", Mode: widgets.FileSave, Path: thisRef.saveFolder(), Name: name + ext,
 		Filter: "*.xdeck *.pptx *.odp"}, func(path string) { thisRef.saveAsPath(path, false, then) })
 }
 
@@ -541,7 +552,7 @@ func (thisRef *deckWindow) exportPDF(handouts int, notes bool) {
 		stem += " notes"
 		title = "Export notes pages"
 	}
-	thisRef.fileDialog(widgets.FileDialogOptions{Title: title, Mode: widgets.FileSave, Path: thisRef.folder(), Name: stem + ".pdf", Filter: "*.pdf"},
+	thisRef.fileDialog(widgets.FileDialogOptions{Title: title, Mode: widgets.FileSave, Path: thisRef.saveFolder(), Name: stem + ".pdf", Filter: "*.pdf"},
 		func(path string) {
 			id := thisRef.mirror.Session.ID
 			var result deckapi.ExportResult
@@ -556,7 +567,7 @@ func (thisRef *deckWindow) exportPDF(handouts int, notes bool) {
 
 // exportPictures writes every slide shown as PNG into a folder.
 func (thisRef *deckWindow) exportPictures() {
-	thisRef.fileDialog(widgets.FileDialogOptions{Title: "Export slides as pictures (PNG) into", Mode: widgets.FileOpenFolder, Path: thisRef.folder()},
+	thisRef.fileDialog(widgets.FileDialogOptions{Title: "Export slides as pictures (PNG) into", Mode: widgets.FileOpenFolder, Path: thisRef.saveFolder()},
 		func(path string) {
 			id := thisRef.mirror.Session.ID
 			var result deckapi.ExportResult
@@ -698,7 +709,7 @@ func (thisRef *deckWindow) section() {
 func (thisRef *deckWindow) exportCopy(f deckapi.Format) {
 	s := thisRef.mirror.Session
 	name := strings.TrimSuffix(s.Title, filepath.Ext(s.Title)) + f.Ext
-	thisRef.fileDialog(widgets.FileDialogOptions{Title: "Save a copy as " + f.Name, Mode: widgets.FileSave, Path: thisRef.folder(), Name: name, Filter: "*" + f.Ext},
+	thisRef.fileDialog(widgets.FileDialogOptions{Title: "Save a copy as " + f.Name, Mode: widgets.FileSave, Path: thisRef.saveFolder(), Name: name, Filter: "*" + f.Ext},
 		func(path string) {
 			id := thisRef.mirror.Session.ID
 			thisRef.call(func(ctx context.Context) error {
