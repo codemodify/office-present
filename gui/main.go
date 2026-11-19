@@ -51,6 +51,7 @@ type flags struct {
 }
 
 func main() {
+	style.UseToolIcons() // its bars, menus and buttons draw the toolkit's tool icons
 	width := 0
 	if size, err := terminal.SizeOf(os.Stdout); err == nil {
 		width = size.Columns
