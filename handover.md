@@ -245,6 +245,12 @@ to work first; the same smoke is the app's regression test.
   desktop-ui-sample-terminal, the WUI in Chromium). Fixtures beside
   vm.py: features.pptx (LibreOffice's) and talk.xdeck (the same through
   `office-presentd convert`).
+- **w11 (2026-11-20):** `e2e/smoke/w11.py` (smoke.json's "w11"; the
+  gate's default runs it, `--steps w11` alone): the daemon, the GUI on
+  talk.xdeck (fits; F12 to talk.odp in Windows' own Save dialog asks
+  "Save as OpenDocument presentation?" with No focused: Return and Escape
+  write no .odp, the Tab-diff ring), the TUI in Windows Terminal, the page
+  in Edge. PASS.
 - Host steps (19): daemon; page served; WebSocket; TUI opens the .pptx;
   a new slide (Ctrl+M, else the search) and its title typed; a shape from
   the search typed on while selected; Enter on a selected shape; a chart;
