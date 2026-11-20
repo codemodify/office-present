@@ -523,7 +523,9 @@ func (thisRef *deckWindow) saveAsPath(path string, confirm bool, then func()) {
 		if len(result.Lost) > 0 {
 			format := thisRef.formatName(deckapi.Session{Format: result.Format})
 			widgets.ShowMessageBox(thisRef.shell, widgets.MessageBoxOptions{
-				Title: "Save as " + format + "?", Kind: widgets.MessageWarning, Buttons: widgets.ButtonsYesNoCancel,
+				// opens on No, the native format: a lossy save loses what the
+				// format cannot hold (the owner, 2026-11-20)
+				Title: "Save as " + format + "?", Kind: widgets.MessageWarning, Buttons: widgets.ButtonsYesNoCancel, Default: widgets.ResultNo,
 				Message: format + " can't hold some of this presentation:\n\n- " + strings.Join(result.Lost, "\n- ") +
 					"\n\nYes saves as " + format + "; No keeps the Presentation format (.xdeck).",
 				OnResult: func(r widgets.MessageResult) {

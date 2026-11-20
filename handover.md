@@ -919,3 +919,10 @@ macOS' ~/Documents).
 - **R267** (a label in a merged caption takes the caption's ink): no workaround here (office-shared's title bar has none); nothing to drop.
 - Also: the recovery copy's drop count moved beside `protected` so gofmt keeps the struct's columns.
 - Checked: go test -race ./...; vet on linux, windows, darwin, freebsd; pre-try gate (r263-gate) PASS.
+
+## 2026-11-20: the owner's answers
+- **A lossy "Save as <format>?" is destructive and opens on No** (Enter keeps the Presentation format, .xdeck), in every UI: the GUI's message box `Default: widgets.ResultNo`; the TUI's Confirm `DefaultButton(1)` ("Keep .xdeck"); the page's `window.confirm`s replaced by its own dialog (`#lossyAsk`, `askLossy`, as office-documents': Yes, No, Cancel, No focused, Yes keeping its accent). Tests gui TestLossySaveOpensOnNo and tui TestLossySaveOpensOnKeep (a daemon that says .odp loses some: no deck the writers report lost was at hand); the gate saves natively only (no lossy step: the page's dialog is office-documents' and gated there).
+- **MIME types (the owner, 2026-11-20):** exactly application/better-docs.xdoc, application/better-docs.xsheet, application/better-docs.xdeck (office-shared `bundle.MediaType`, office-format-spec.md 2.5); nothing in this app named one before (its file dialogs filter by extension); the desktop entry (appkatalog's manifest, later) names them.
+- the app icon (the owner asked for proposals, 2026-11-20): drawn for review, not shipped, in the session scratchpad's office-icons/ (contact.png; a white mark of desktop-ui's refined-hand tool icons on a rounded tile of the app's colour, the suite's appicon style; two candidates per app, src/main.go the generator); the owner picks.
+- Delete keeps its accent while Cancel is the default (the owner): no such question here.
+- Checked: go test -race ./...; vet on linux, windows, darwin, freebsd; pre-try gate (owner1120-gate).

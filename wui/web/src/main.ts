@@ -1934,8 +1934,11 @@ function saveAs(path?: string, confirm = false): void {
 			return;
 		}
 		if (result.lost && result.lost.length > 0) {
-			const ok = window.confirm(`This format can't hold some of the presentation:\n\n- ${result.lost.join("\n- ")}\n\nOK saves in it anyway; Cancel keeps the Presentation format (.xdeck).`);
-			saveAs(ok ? result.path ?? name : (result.path ?? name).replace(/\.[^./\\]+$/, "") + ".xdeck", true);
+			// as the GUI's: Yes, No (the .xdeck), Cancel; it opens on No (the owner, 2026-11-20)
+			const format = (result.path ?? name).replace(/^.*\./, "").toUpperCase();
+			const choice = await askLossy(`Save as ${format}?`, `${format} can't hold some of this presentation:\n\n- ${result.lost.join("\n- ")}\n\nYes saves as ${format}; No keeps the Presentation format (.xdeck).`, true);
+			if (choice === "yes") saveAs(result.path ?? name, true);
+			else if (choice === "no") saveAs((result.path ?? name).replace(/\.[^./\\]+$/, "") + ".xdeck", true);
 		}
 	}).catch(failed);
 }
@@ -2053,6 +2056,42 @@ function toBase64(data: Uint8Array): string {
 	return btoa(binary);
 }
 
+// askLossy asks before a save in a format that cannot hold all of it:
+// Yes, No and (withCancel) Cancel, as the GUI's question; it opens on No,
+// Yes keeping its accent (the owner, 2026-11-20: a lossy save is
+// destructive). Escape is Cancel (No where there is no Cancel).
+function askLossy(title: string, text: string, withCancel: boolean): Promise<"yes" | "no" | "cancel"> {
+	const dialog = $("lossyAsk") as HTMLDialogElement;
+	$("lossyAskTitle").textContent = title;
+	$("lossyAskText").textContent = text;
+	$("lossyAskCancel").hidden = !withCancel;
+	return new Promise((resolve) => {
+		const finish = (choice: "yes" | "no" | "cancel") => {
+			$("lossyAskYes").removeEventListener("click", yes);
+			$("lossyAskNo").removeEventListener("click", no);
+			$("lossyAskCancel").removeEventListener("click", cancel);
+			dialog.removeEventListener("cancel", cancel);
+			dialog.removeEventListener("keydown", keys);
+			if (dialog.open) dialog.close();
+			resolve(choice);
+		};
+		const yes = () => finish("yes");
+		const no = () => finish("no");
+		const cancel = (event?: Event) => {
+			event?.preventDefault();
+			finish(withCancel ? "cancel" : "no");
+		};
+		const keys = (event: KeyboardEvent) => event.stopPropagation(); // the page's shortcuts stay out of it
+		$("lossyAskYes").addEventListener("click", yes);
+		$("lossyAskNo").addEventListener("click", no);
+		$("lossyAskCancel").addEventListener("click", cancel);
+		dialog.addEventListener("cancel", cancel);
+		dialog.addEventListener("keydown", keys);
+		dialog.showModal();
+		$("lossyAskNo").focus();
+	});
+}
+
 // askClose asks what to do with a changed deck's changes as it closes, as
 // the GUI and the TUI do: "save", "discard" (Don't save), or "cancel"
 // (Cancel or Escape).
@@ -2097,7 +2136,8 @@ async function saveForClose(s: Session): Promise<boolean> {
 	if (!name) return false;
 	let saved = await api.SaveAs({ session: s.id, path: name, confirm: false });
 	if (!saved.saved && saved.lost && saved.lost.length > 0) {
-		if (!window.confirm(`This format can't hold some of the presentation:\n\n- ${saved.lost.join("\n- ")}\n\nOK saves in it anyway.`)) return false;
+		const format = (saved.path ?? name).replace(/^.*\./, "").toUpperCase();
+		if (await askLossy(`Save as ${format}?`, `${format} can't hold some of this presentation:\n\n- ${saved.lost.join("\n- ")}\n\nYes saves in it anyway.`, false) !== "yes") return false;
 		saved = await api.SaveAs({ session: s.id, path: saved.path ?? name, confirm: true });
 	}
 	return !!saved.saved;
