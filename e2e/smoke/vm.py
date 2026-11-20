@@ -592,7 +592,7 @@ def smoke(s):
 
     # -- the terminal UI --------------------------------------------------------------
     with s.step("TUI: opens the native .xdeck in a terminal"):
-        tui = s.terminal("tui", [f"{APP}-tui", "--open", str(docs / "talk.xdeck")], home=me)
+        tui = s.terminal("tui", [f"{APP}-tui", str(docs / "talk.xdeck")], home=me)
         s.wait("the deck on the screen", lambda: "talk.xdeck" in tui.screen_text() and "Home" in tui.screen_text(), timeout=20,
                seen=lambda: tui.screen_text()[-600:])
         tui.shot("main", may_grow=True)

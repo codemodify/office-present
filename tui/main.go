@@ -11,7 +11,7 @@
 // running, through the daemon. It launches into a blank deck (Q6), or
 // opens the file given.
 //
-//	office-present-tui [--open file]
+//	office-present-tui [file...]
 //	office-present-tui --presenter
 //	office-present-tui --daemon ws://host:50210/clients
 package main
@@ -21,7 +21,6 @@ import (
 	"fmt"
 	rtui "github.com/codemodify/office-shared/ui/ribbon/tui"
 	"os"
-	"path/filepath"
 
 	"github.com/codemodify/office-present/deckapi"
 	"github.com/codemodify/office-present/internal/link"
@@ -38,11 +37,11 @@ var Version = "0.0.1"
 type flags struct {
 	Daemon string `flagName:"daemon" flagDescription:"office-presentd's address: unix://… (its socket in the user's runtime folder by default) or ws://…"`
 	Token  string `flagName:"token" flagDescription:"the token office-presentd admits a ws:// renderer by; by default the one in office-presentd.token in the user's runtime folder"`
-	// Open is a flag, not an operand: cliflags takes no positional
-	// arguments (goframework R144).
-	Open string `flagName:"open" flagDescription:"a presentation to open (one; the files' list separator joins more) in place of a blank one"`
 	// Presenter joins the show running as its presenter's screen.
 	Presenter bool `flagName:"presenter" flagDescription:"Show the presenter's notes, the next slide and the times of the slide show running (start it with F5 in any office-present window)"`
+	// Files are the presentations to open, the arguments (goframework
+	// R144).
+	Files []string `argName:"file" flagDescription:"the presentations to open in place of a blank one"`
 }
 
 func main() {
@@ -62,7 +61,7 @@ func command() (*cliflags.Command, error) {
 		Version:     Version, // --version (goframework R105)
 		Description: "office-present in a terminal: the presentations office-presentd owns",
 		Flags:       &flags{},
-		Examples:    []string{"office-present-tui", "office-present-tui --open talk.pptx", "office-present-tui --presenter", "office-present-tui --daemon ws://127.0.0.1:50210/clients"},
+		Examples:    []string{"office-present-tui", "office-present-tui talk.pptx", "office-present-tui --presenter", "office-present-tui --daemon ws://127.0.0.1:50210/clients"},
 		Handler:     func(invocation *cliflags.Invocation) error { return run(invocation.Flags.(*flags)) },
 	}, nil
 }
@@ -79,10 +78,7 @@ func run(given *flags) error {
 	if err != nil {
 		return err
 	}
-	var files []string
-	if given.Open != "" {
-		files = filepath.SplitList(given.Open)
-	}
+	files := given.Files
 	ctx, quit := context.WithCancel(context.Background())
 	defer quit()
 	app := ui.New(ui.Options{Mouse: ui.MouseAll, Title: "Present"})

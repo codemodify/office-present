@@ -11,9 +11,9 @@
 // not list the screens yet, goframework R146). It launches into a blank
 // deck (Q6), or opens the files given.
 //
-//	office-present-gui [--open file]            the daemon on this machine
+//	office-present-gui [file...]            the daemon on this machine
 //	office-present-gui --daemon ws://host:50210/clients
-//	office-present-gui --headless [--open file] paint the window into office-present-gui.png and exit
+//	office-present-gui --headless [file...] paint the window into office-present-gui.png and exit
 package main
 
 import (
@@ -45,9 +45,9 @@ type flags struct {
 	Daemon   string `flagName:"daemon" flagDescription:"office-presentd's address: unix://… (its socket in the user's runtime folder by default) or ws://…"`
 	Token    string `flagName:"token" flagDescription:"the token office-presentd admits a ws:// renderer by; by default the one in office-presentd.token in the user's runtime folder"`
 	Headless bool   `flagName:"headless" flagDescription:"Paint the window offscreen, write office-present-gui.png into the current folder and exit"`
-	// Open is a flag, not an operand: cliflags takes no positional
-	// arguments (goframework R144; a desktop entry's Exec says --open %f).
-	Open string `flagName:"open" flagDescription:"a presentation to open (one; the files' list separator joins more) in place of a blank one"`
+	// Files are the presentations to open, the arguments (goframework
+	// R144; a desktop entry's Exec says %F).
+	Files []string `argName:"file" flagDescription:"the presentations to open in place of a blank one"`
 }
 
 func main() {
@@ -68,14 +68,10 @@ func command() (*cliflags.Command, error) {
 		Version:     Version, // --version (goframework R105)
 		Description: "office-present in a window: the presentations office-presentd owns",
 		Flags:       &flags{},
-		Examples:    []string{"office-present-gui", "office-present-gui --open talk.pptx", "office-present-gui --headless"},
+		Examples:    []string{"office-present-gui", "office-present-gui talk.pptx", "office-present-gui --headless"},
 		Handler: func(invocation *cliflags.Invocation) error {
 			given := invocation.Flags.(*flags)
-			var files []string
-			if given.Open != "" {
-				files = filepath.SplitList(given.Open)
-			}
-			return run(given, files)
+			return run(given, given.Files)
 		},
 	}, nil
 }

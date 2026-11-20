@@ -219,7 +219,7 @@ func TestSmoke(t *testing.T) {
 		web.wait(t, "SaveFolder "+documents, func(s deckapi.State) bool { return s.SaveFolder == documents })
 	})
 	critical(t, "terminal UI opens a PowerPoint deck", func(t *testing.T) {
-		tui = startTTY(top, "tui", tuiBinary, places.Environ(), "--daemon", socket, "--open", pptx)
+		tui = startTTY(top, "tui", tuiBinary, places.Environ(), "--daemon", socket, pptx)
 		tui.waitFor(t, "the ribbon and the deck", smokeWait, "File", "Home", "Insert", "features.pptx")
 		web.wait(t, "the daemon has it, in its own format", func(s deckapi.State) bool {
 			return s.Clients == 2 && len(s.Sessions) == 1 && s.Sessions[0].Format == "pptx" && s.Sessions[0].Title == "features.pptx"
@@ -360,7 +360,7 @@ func TestSmoke(t *testing.T) {
 	})
 	step(t, "desktop UI paints the native .xdeck offscreen", func(t *testing.T) {
 		folder := t.TempDir()
-		command := exec.CommandContext(ctx, guiBinary, "--headless", "--daemon", socket, "--open", filepath.Join(files, "features.xdeck"))
+		command := exec.CommandContext(ctx, guiBinary, "--headless", "--daemon", socket, filepath.Join(files, "features.xdeck"))
 		command.Dir, command.Env = folder, places.Environ()
 		if output, err := command.CombinedOutput(); err != nil {
 			t.Fatalf("%v\n%s", err, output)
