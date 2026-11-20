@@ -93,13 +93,13 @@ type session struct {
 	hash, savedHash                   string
 	notice                            string
 	recovery                          *time.Timer
-	// drops counts the recovery copy's removals (saved, closed): a write
-	// begun before one removes what it wrote
-	drops int
 	disk                              fileStamp // the file as last read or written here
 	opened                            string    // when it opened, its recovery copy's name with its id
 	unwatch                           func()
 	show                              *showState
+	// drops counts the recovery copy's removals (saved, closed): a write
+	// begun before one removes what it wrote
+	drops int
 	// protected: opened with its password, so no recovery copy (it
 	// would hold the deck in the clear)
 	protected bool
