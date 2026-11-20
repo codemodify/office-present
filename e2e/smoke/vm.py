@@ -132,18 +132,14 @@ def menu_item(s, gui, prefix):
                   seen=lambda: [(n["role"], n["name"]) for n in gui.tree() if "menu" in n["role"]][:30])
 
 
-def fits_or_resize(s, gui):
-    """After the first picture's check: a window larger than the screen is
-    made the screen's size, as a person would, so the steps after it test
-    the rest; its new size is the one later pictures keep."""
-    w = gui.window()
-    if w["frame"][2] > s.screen[0] or w["frame"][3] > s.screen[1]:
-        s.session.msg(f"[con_id={w['id']}] resize set width {s.screen[0]} px height {s.screen[1]} px")
-        s.session.msg(f"[con_id={w['id']}] move position 0 0")
-        s.wait("the window within the screen", lambda: gui.window()["frame"][3] <= s.screen[1] and gui.window()["frame"][2] <= s.screen[0])
-        time.sleep(0.5)
-        gui.first = gui.size()
-        s.note(f"gui: made {gui.first[0]}x{gui.first[1]} to fit the screen")
+def first_window_fits(s, gui):
+    """The first window wholly on the screen, the desktop's frame included
+    (goframework R248: the first size is held to the work area less the
+    frame); a check, nothing resized."""
+    x, y, width, height = gui.window()["frame"]
+    sw, sh = s.screen
+    s.check(x >= 0 and y >= 0 and x + width <= sw and y + height <= sh,
+            f"the first window, frame included, within the {sw}x{sh} screen", f"frame {width}x{height} at {x},{y}")
 
 
 def inside(n, box):
@@ -298,10 +294,8 @@ def smoke(s):
         tab_shown(s, gui, "Presentation 1")
         gui.dump("main")
     with s.step("GUI: the first window is within the screen"):
-        try:
-            gui.shot("main")
-        finally:
-            fits_or_resize(s, gui)
+        gui.shot("main")
+        first_window_fits(s, gui)
     with s.step("GUI: the title bar's buttons, each named, at the right in their order"):
         title_bar_order(s, gui, TITLE_BAR)
         no_window_menu(s, gui, "the main window")

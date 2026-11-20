@@ -896,3 +896,8 @@ macOS' ~/Documents).
   Save As dialog of a new deck opens in ~/Documents.
 - Checked: go test -race one package at a time; vet on linux, windows,
   darwin, freebsd; pre-try gate (docsfolder, 2026-11-19): PASS.
+
+## 2026-11-20: goframework R248 adopted; R174 through office-shared
+- e2e/smoke/vm.py: `fits_or_resize` is gone (goframework R248: desktop-ui holds a first size to the work area less the desktop's frame). The first window's step now checks, resizing nothing, that the window with its frame is wholly on the 1366x768 screen (`first_window_fits`; `gui.shot` checks the size too). The GUI's first size stays 1200x700.
+- office-shared's manifest (bundle.jsonc) is now goframework's config-jsonc/document (R174): nothing to change here.
+- Checked: office-shared 5fc5a25; go test -race ./...; vet on linux, windows, darwin, freebsd. Pre-try gate (office-r174/gate2): PASS, the first window's frame within 1366x768. In an earlier run (gate), with no change from here: documents' TestRecovery failed once under load ("left: s1-mch.*", 30/30 alone); sheets' page chart missed its 5 s wait once; present's TestSmoke hit desktop-ui/style mid-edit by another session (shippedIconStems undefined). All passed on the rerun.
