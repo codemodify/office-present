@@ -667,7 +667,12 @@ func (thisRef *tuiApp) exportPDF(handouts int, notes bool) {
 			result, err = thisRef.api.Export(ctx, deckapi.ExportInput{Session: id, Format: "pdf", Path: path, Handouts: handouts, Notes: notes})
 			return err
 		}, func() {
-			thisRef.notify("Exported "+filepath.Base(result.Path)+", "+strconv.Itoa(result.Pages)+" pages", widgets.Success)
+			// what the PDF could not hold said with it, as the GUI's (R180)
+			words, kind := "Exported "+filepath.Base(result.Path)+", "+strconv.Itoa(result.Pages)+" pages", widgets.Success
+			if len(result.Notes) > 0 {
+				words, kind = words+". "+strings.Join(result.Notes, "; "), widgets.Warning
+			}
+			thisRef.notify(words, kind)
 		})
 	})
 }

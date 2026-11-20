@@ -560,7 +560,13 @@ func (thisRef *deckWindow) exportPDF(handouts int, notes bool) {
 				result, err = thisRef.app.api.Export(ctx, deckapi.ExportInput{Session: id, Format: "pdf", Path: path, Handouts: handouts, Notes: notes})
 				return err
 			}, func() {
-				thisRef.toast("Exported "+filepath.Base(result.Path)+", "+plural(result.Pages, "page", "pages"), widgets.ToastSuccess)
+				// what the PDF could not hold (a face its licence keeps
+				// out, goframework R180) said with it, as a warning
+				words, kind := "Exported "+filepath.Base(result.Path)+", "+plural(result.Pages, "page", "pages"), widgets.ToastSuccess
+				if len(result.Notes) > 0 {
+					words, kind = words+". "+strings.Join(result.Notes, "; "), widgets.ToastWarning
+				}
+				thisRef.toast(words, kind)
 			})
 		})
 }

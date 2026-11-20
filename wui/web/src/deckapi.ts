@@ -97,6 +97,7 @@ export interface ExportResult {
 	data?: string | null;
 	pages?: number;
 	files?: string[] | null;
+	notes?: string[] | null;
 }
 
 export interface File {

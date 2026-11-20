@@ -463,6 +463,10 @@ type ExportResult struct {
 	// Pages counts a PDF's pages; Files are the pictures All wrote.
 	Pages int      `json:"pages,omitempty"`
 	Files []string `json:"files,omitempty"`
+	// Notes say what the output could not hold: a PDF's faces whose
+	// licence forbids embedding them, their text drawn with the next font
+	// (goframework R180).
+	Notes []string `json:"notes,omitempty"`
 }
 
 // CloseInput closes a session.

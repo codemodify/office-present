@@ -631,8 +631,9 @@ func export(d *deckbundle.Document, in deckapi.ExportInput, stem, path string) (
 	write := func(w io.Writer) error {
 		switch in.Format {
 		case formats.PDF:
-			pages, err := formats.WritePDF(d, w, formats.PDFOptions{Handouts: in.Handouts, Notes: in.Notes})
-			result.Pages = pages
+			resolver := fonts.NewResolver(pdfFonts)
+			pages, err := formats.WritePDF(d, w, formats.PDFOptions{Handouts: in.Handouts, Notes: in.Notes, Fonts: resolver})
+			result.Pages, result.Notes = pages, fontNotes(resolver)
 			return err
 		case formats.PNG, formats.SVG:
 			if in.Slide < 0 || in.Slide >= len(d.Deck.Slides) {
@@ -659,6 +660,21 @@ func export(d *deckbundle.Document, in deckapi.ExportInput, stem, path string) (
 	}
 	result.Path = path
 	return result, nil
+}
+
+// pdfFonts are the PDF Resolver's options (tests give it a folder of
+// faces).
+var pdfFonts = fonts.Options{}
+
+// fontNotes say which faces a PDF laid out with resolver could not embed
+// (their licence forbids it: OS/2 fsType), so their text took the next
+// font.
+func fontNotes(resolver *fonts.Resolver) []string {
+	var out []string
+	for _, face := range resolver.Restricted() {
+		out = append(out, face+": its licence forbids embedding it in a PDF; drawn with the next font")
+	}
+	return out
 }
 
 func (thisRef *Service) Export(_ context.Context, in deckapi.ExportInput) (deckapi.ExportResult, error) {

@@ -25,6 +25,7 @@ import (
 	"github.com/codemodify/office-shared/chart"
 	"github.com/codemodify/office-shared/deck"
 	"github.com/codemodify/office-shared/deckbundle"
+	"github.com/codemodify/office-shared/fonts"
 	"github.com/codemodify/office-shared/ids"
 	"github.com/codemodify/office-shared/iwork"
 	"github.com/codemodify/office-shared/keep/report"
@@ -267,16 +268,21 @@ func SlideOptions(d *deckbundle.Document) slide.Options {
 // drawChart draws a slide's native charts (office-format-spec.md 9.8).
 var drawChart = charts.Draw(chart.Options{})
 
-// PDFOptions are a PDF's: handouts (slides a page) and notes.
+// PDFOptions are a PDF's: handouts (slides a page) and notes; Fonts
+// resolves the faces (nil: fonts.Shared), a Resolver of the export's own
+// so that the faces it passed over for their licence are this export's.
 type PDFOptions struct {
 	Handouts int
 	Notes    bool
+	Fonts    *fonts.Resolver
 }
 
 // WritePDF writes a deck as PDF, tagged: a page a slide, handouts or
 // notes pages; it returns the pages' count.
 func WritePDF(d *deckbundle.Document, w io.Writer, o PDFOptions) (int, error) {
-	opts := deckpdf.Options{Slide: SlideOptions(d), Handouts: o.Handouts, Notes: o.Notes, Title: d.Title(), Lang: d.Lang()}
+	slideOptions := SlideOptions(d)
+	slideOptions.Fonts = o.Fonts
+	opts := deckpdf.Options{Slide: slideOptions, Handouts: o.Handouts, Notes: o.Notes, Title: d.Title(), Lang: d.Lang()}
 	laid, err := deckpdf.Layout(d.Deck, d.DeckStyles(), opts)
 	if err != nil {
 		return 0, err

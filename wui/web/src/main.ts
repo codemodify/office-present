@@ -1957,6 +1957,8 @@ function download(format: string, handouts = 0, notes = false): void {
 		a.click();
 		a.remove();
 		setTimeout(() => URL.revokeObjectURL(url), 30000);
+		// what the PDF could not hold, in the GUI's words (goframework R180)
+		if (result.notes?.length) toast(`Exported ${result.name}${result.pages ? `, ${result.pages} ${result.pages === 1 ? "page" : "pages"}` : ""}. ${result.notes.join("; ")}`);
 	}).catch(failed);
 }
 
