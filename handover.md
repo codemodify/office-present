@@ -570,6 +570,7 @@ with words). docedit's typing join (item 4 before) was fixed there
   this round and passed 13 times after (not reproduced; no output kept).
 
 ## Next steps, in order
+0. **Packaging:** the desktop entry (decided 2026-11-20, option (c)): appkatalog's release manifest will declare the app's menu entry, Exec ... %F and the file types it opens (.xdoc, .xsheet, .xdeck and the foreign formats) in a later packaging round; nothing is built for it in the app (no CLI flags, nothing written at the daemon's first start). The MIME type names and the app's icon (none exists yet) are with the owner.
 1. office-shared: empty notes after an undo (then drop Tidy, the
    owner's question); a hook on docedit's operations would let the renderers
    send operations in place of commands (principle 3's shape).
@@ -906,3 +907,9 @@ macOS' ~/Documents).
 - **R144** (cliflags 3fb1c07): `--open` is gone; the GUI and the TUI take the presentations to open as arguments, `Files []string \`argName:"file"\`` (several; flags before, between or after; `--` before a name with a dash), so a desktop entry's Exec is `office-present-gui %F` (this repo ships no .desktop file yet; whoever writes one uses %F). Help: `[<file>...]` in the usage and an Arguments section. The list-separator joining of --open is gone with it. Tests: gui and tui TestFilesAreArguments (two files around a flag, after --, none, --open refused, the help); the host smoke (e2e TestSmoke) starts the TUI and the headless GUI with a file argument, the gate's VM smoke the TUI.
 - **R211** (destructive confirms default to No): this app has none. Its questions are "Save changes?" (left as it is, by the brief) and the lossy "Save as <format>?" (Yes writes a file that drops what the format can't hold; the page uses the browser's confirm). Whether that one counts as destructive is the owner's call; it is unchanged.
 - Checked: go test -race ./...; vet on linux, windows, darwin, freebsd; pre-try gate (office-r211/gate) PASS.
+
+## 2026-11-20: two flaky tests fixed (the coordinator: waits on state, not sleeps)
+- Found as office-documents' flaky tests; this app has the same code and takes the same two fixes (its own tests had not failed).
+- **The recovery copy outlived a discard** (TestRecovery's "left: s1-…", a real race, not the test's alone): a recovery timer that had fired wrote its copy outside the lock, so a Close (or a save) removing the copy while it wrote left the files behind it (`Timer.Stop` does not wait for a function running). `session.drops` counts the copy's removals (`dropRecovery`, under the lock); `writeRecovery` takes it with its check and, when it changed while it wrote, removes what it wrote. (Its TestRecovery already waited for the .json, written last.)
+- **The ribbon drawn stale** (the TUI's TestFileMenu: "the cell at 1,1 … a widget changed without Invalidate", Paste): `refresh()` drew the ribbon again only when the document shown was ready; a new one still loading greys the commands, and the ribbon kept them as they were. It now refreshes either way.
+- Proof under load: documents: TestFileMenu -count=20, TestRecovery -count=40; present: TestRecovery -count=40 beside office-sheets' `go test -race -count=2 ./internal/...`, all passing. go test -race ./...; vet on linux, windows, darwin, freebsd; pre-try gate (office-flake/gate) PASS.

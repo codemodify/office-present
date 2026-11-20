@@ -108,8 +108,18 @@ func (thisRef *Service) writeRecovery(s *session, final bool) {
 	}
 	data, err := formats.Bundle(s.doc)
 	m := meta{Title: s.title, Path: s.path, Format: s.format, Imported: s.imported, At: time.Now().UTC().Format(time.RFC3339)}
-	key := s.key()
+	key, drops := s.key(), s.drops
 	thisRef.lock.Unlock()
+	// a timer's write runs outside the lock: when the copy was dropped
+	// (the session saved or closed) while it wrote, what it wrote goes
+	defer func() {
+		thisRef.lock.Lock()
+		defer thisRef.lock.Unlock()
+		if s.drops != drops {
+			os.Remove(filepath.Join(dir, key+".xdeck"))
+			os.Remove(filepath.Join(dir, key+".json"))
+		}
+	}()
 	if err != nil {
 		thisRef.options.Log("the recovery copy of %s: %v", s.title, err)
 		return
@@ -131,8 +141,10 @@ func (thisRef *Service) writeRecovery(s *session, final bool) {
 	}
 }
 
-// dropRecovery removes a session's recovery copy (saved, closed).
+// dropRecovery removes a session's recovery copy (saved, closed); called
+// with the lock held.
 func (thisRef *Service) dropRecovery(s *session) {
+	s.drops++
 	if s.recovery != nil {
 		s.recovery.Stop()
 		s.recovery = nil

@@ -297,8 +297,10 @@ func (thisRef *tuiApp) refresh() {
 	if m.Ready() {
 		e := m.Editor
 		line += "   Slide " + strconv.Itoa(e.Index()+1) + "/" + strconv.Itoa(e.Count()) + "   " + e.Slide().Layout()
-		thisRef.ui.Refresh()
 	}
+	// the commands follow the deck shown, ready or not yet (a new one
+	// loading greys them): the ribbon drawn again either way
+	thisRef.ui.Refresh()
 	thisRef.status.SetText(line)
 }
 
