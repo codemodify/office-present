@@ -937,3 +937,7 @@ macOS' ~/Documents).
 - terminal-ui-widgets 69f182c: Confirm's DefaultButton is the focus and Enter only, PrimaryButton the accent. The TUI's lossy "Save as .<format>?" is `PrimaryButton(0), DefaultButton(1)`: "Save as" keeps its accent, "Keep .xdeck" the default. TestLossySaveOpensOnKeep checks both.
 - No "Replace it?" question of this app's own (outside the framework's file pickers): nothing to default to No (the coordinator's ruling).
 - Checked: go test -race ./...; vet on linux, windows, darwin, freebsd; pre-try gate, desk and w11 (r363-gate).
+
+## 2026-11-21: goframework R370 (a dialog wears its owner's frame) checked
+- Nothing to adopt: this app opens no dialog window without its own title bar. Its Settings, Print and questions are overlays in the window; its file chooser is the system's own (documents, present: `Native`) or the toolkit's as an overlay (sheets: its window's minimum, 640x480, is over the size at which the chooser takes a window of its own). So its w11 smoke gets no owned-dialog step.
+- Checked: pre-try gate, desk and w11 (r370-gate) PASS.
