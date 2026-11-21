@@ -643,7 +643,7 @@ func (thisRef *tuiApp) saveAsPath(path string, confirm bool) {
 					case 1:
 						thisRef.saveAsPath(strings.TrimSuffix(result.Path, filepath.Ext(result.Path))+".xdeck", true)
 					}
-				}, widgets.DefaultButton(1)) // opens on keeping .xdeck (the owner, 2026-11-20)
+				}, widgets.PrimaryButton(0), widgets.DefaultButton(1)) // opens on keeping .xdeck, Save as keeping its accent (the owner, 2026-11-20; R363)
 		}
 	})
 }

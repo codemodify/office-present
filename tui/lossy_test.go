@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/codemodify/office-present/deckapi"
+	ui "goframework.io/terminal-ui"
 	widgets "goframework.io/terminal-ui-widgets"
 )
 
@@ -35,6 +36,22 @@ func TestLossySaveOpensOnKeep(t *testing.T) {
 	wait(t, d, "the question", func() bool { d.Settle(); return strings.Contains(d.Screen(), "Save as .odp?") })
 	if b, ok := d.App.Focused().(*widgets.Button); !ok || b.Title() != "Keep .xdeck" {
 		t.Fatalf("the question opens on %T", d.App.Focused())
+	}
+	// "Save as" keeps its accent (R363: PrimaryButton beside DefaultButton)
+	var save *widgets.Button
+	var walk func(w ui.Widget)
+	walk = func(w ui.Widget) {
+		if b, ok := w.(*widgets.Button); ok && strings.HasPrefix(b.Title(), "Save as") {
+			save = b
+		}
+		for _, child := range ui.NodeOf(w).Children() {
+			walk(child)
+		}
+	}
+	layers := d.App.Layers()
+	walk(layers[len(layers)-1].Widget())
+	if save == nil || !save.Primary() {
+		t.Fatalf("Save as drawn plain (found %v)", save != nil)
 	}
 	d.Press("enter")
 	wait(t, d, "kept as .xdeck", func() bool { _, err := os.Stat(filepath.Join(dir, "out.xdeck")); return err == nil })

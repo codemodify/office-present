@@ -932,3 +932,8 @@ macOS' ~/Documents).
 - the app icon (the owner asked for proposals, 2026-11-20): drawn for review, not shipped, in the session scratchpad's office-icons/ (contact.png; a white mark of desktop-ui's refined-hand tool icons on a rounded tile of the app's colour, the suite's appicon style; two candidates per app, src/main.go the generator); the owner picks.
 - Delete keeps its accent while Cancel is the default (the owner): no such question here.
 - Checked: go test -race ./...; vet on linux, windows, darwin, freebsd; pre-try gate (owner1120-gate).
+
+## 2026-11-20: goframework R363 adopted
+- terminal-ui-widgets 69f182c: Confirm's DefaultButton is the focus and Enter only, PrimaryButton the accent. The TUI's lossy "Save as .<format>?" is `PrimaryButton(0), DefaultButton(1)`: "Save as" keeps its accent, "Keep .xdeck" the default. TestLossySaveOpensOnKeep checks both.
+- No "Replace it?" question of this app's own (outside the framework's file pickers): nothing to default to No (the coordinator's ruling).
+- Checked: go test -race ./...; vet on linux, windows, darwin, freebsd; pre-try gate, desk and w11 (r363-gate).
