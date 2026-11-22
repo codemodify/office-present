@@ -19,6 +19,7 @@ package main
 import (
 	"context"
 	"fmt"
+	officeicon "github.com/codemodify/office-shared/ui/appicon"
 	"os"
 	"path/filepath"
 	"time"
@@ -99,6 +100,9 @@ func run(given *flags, files []string) error {
 	// no window-menu button in the caption desktop-ui draws (the owner's,
 	// as in comms-chat-lan and office-documents)
 	application.SetHideWindowMenu(true)
+	// the app's icon, the owner's pick (2026-11-21): every window's, at
+	// the sizes a desktop asks for
+	application.SetIcon(officeicon.Present.Images()...)
 	first, err := application.NewWindow(windowOptions(given.Headless))
 	if err != nil {
 		return err

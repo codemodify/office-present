@@ -97,3 +97,5 @@ GOPROXY=off go build -o bin/office-present-wui ./wui
 
 See handover.md for the checks, the layout of the code and where it
 stands. Standard library, goframework and office-shared only.
+
+The app's icon (the owner's pick, 2026-11-21) is in assets/icon at every size; `go generate ./gui` draws it again.

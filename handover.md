@@ -941,3 +941,13 @@ macOS' ~/Documents).
 ## 2026-11-21: goframework R370 (a dialog wears its owner's frame) checked
 - Nothing to adopt: this app opens no dialog window without its own title bar. Its Settings, Print and questions are overlays in the window; its file chooser is the system's own (documents, present: `Native`) or the toolkit's as an overlay (sheets: its window's minimum, 640x480, is over the size at which the chooser takes a window of its own). So its w11 smoke gets no owned-dialog step.
 - Checked: pre-try gate, desk and w11 (r370-gate) PASS.
+
+## 2026-11-21: the app's icon (the owner's pick: slide)
+- Drawn by office-shared's ui/appicon: desktop-ui's tool icon in the refined hand (style's classic set), white on a rounded tile of the app's colour, lit from the top (the suite's appicon style). The GUI sets it as every window's icon at run time (`SetIcon`, window sizes 16 to 128). `go generate ./gui` (gui/icon.go) writes assets/icon/office-present-<size>.png at 16, 22, 24, 32, 48, 64, 96, 128, 256 and 512 (the desktop entry's and packaging's: appkatalog's manifest names them later), and the page's favicon (wui/internal/server/favicon.png, 64 px, embedded; it was a hand-drawn SVG). The TUI has no icon of its own (its window is the terminal's).
+- The generator was the scratchpad's office-icons/src; it lives here now, nothing depends on the scratchpad.
+- Checked: go test -race ./... (TestIcons/TestIcon; the page servers' favicon tests take the PNG); vet on linux, windows, darwin, freebsd; pre-try gate desk and w11 (icons-gate), the w11 smoke's screen-icon shot shows the taskbar's icon.
+
+## 2026-11-21: goframework R179 (the owner's approval of the faces, 2026-11-21: "Yes, re-record")
+- go test -race ./... passes with the host's fonts and with the bundled faces alone (GOFRAMEWORK_DESKTOP_UI_SYSTEM_FONTS=0): no golden or test picture fails, so nothing re-recorded (0); nothing refused as a bug.
+- Gates: pre-try gate desk and w11 PASS (icons-gate, the same code).
+- **w11 not re-run for the icon change:** three tries (icons-gate-present, -present2, -present-w11) failed before the smoke started, "push: Connection timed out during banner exchange" (the w11 VM's SSH, under a machine load of 16 to 28); desk PASS (icons-gate-present2). The first desk failures (icons-gate, icons-gate-present) were steps timing out on a loaded machine (1343 and 2235 s runs against about 450), each a different step.

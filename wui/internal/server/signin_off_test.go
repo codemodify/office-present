@@ -66,7 +66,7 @@ func TestSignInOff(t *testing.T) {
 	page.Start()
 	defer page.Close()
 
-	for path, want := range map[string]string{"/": "doctype", "/app.js": "export", "/favicon.ico": "<svg", "/daemon": `"text"`} {
+	for path, want := range map[string]string{"/": "doctype", "/app.js": "export", "/favicon.ico": "\x89PNG", "/daemon": `"text"`} {
 		response, err := http.Get("http://" + address + path)
 		if err != nil {
 			t.Fatal(err)

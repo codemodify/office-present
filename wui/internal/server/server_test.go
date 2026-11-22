@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -97,7 +98,7 @@ func TestThePage(t *testing.T) {
 			t.Errorf("%s revalidated: %d, want 304", path, again.Code)
 		}
 	}
-	if got := get("127.0.0.1:50211", "/favicon.ico", ""); got.Code != http.StatusOK || got.Header().Get("Content-Type") != "image/svg+xml" {
+	if got := get("127.0.0.1:50211", "/favicon.ico", ""); got.Code != http.StatusOK || got.Header().Get("Content-Type") != "image/png" || !bytes.HasPrefix(got.Body.Bytes(), []byte("\x89PNG")) {
 		t.Errorf("/favicon.ico: %d %q", got.Code, got.Header().Get("Content-Type"))
 	}
 	if got := get("127.0.0.1:50211", "/nothing", ""); got.Code != http.StatusNotFound {

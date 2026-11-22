@@ -31,6 +31,7 @@
 package server
 
 import (
+	_ "embed"
 	"encoding/json"
 	"fmt"
 	"io/fs"
@@ -140,8 +141,8 @@ func New(config Config) (server *Server, err error) {
 	mux.Handle("GET /fonts/", http.StripPrefix("/fonts/", webfonts.Handler(faces)))
 	mux.Handle("GET /fonts/fonts.css", webfonts.Stylesheet("/fonts/", faces))
 	mux.HandleFunc("GET /favicon.ico", func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "image/svg+xml")
-		w.Write([]byte(favicon))
+		w.Header().Set("Content-Type", "image/png")
+		w.Write(favicon)
 	})
 	mux.Handle("GET /clients", origins(proxy(target, config.Token, config.Log, config.Unreachable)))
 	mux.HandleFunc("GET /daemon", func(w http.ResponseWriter, _ *http.Request) {
@@ -202,5 +203,8 @@ func proxy(target *url.URL, token func() (string, error), log func(string, ...an
 	}
 }
 
-// favicon is a page with a folded corner and lines of text.
-const favicon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><path d="M7 2h13l6 6v22H7z" fill="#2b579a"/><path d="M20 2v6h6" fill="#a9c1e8"/><g fill="#fff"><rect x="10" y="12" width="12" height="2" rx="1"/><rect x="10" y="17" width="12" height="2" rx="1"/><rect x="10" y="22" width="8" height="2" rx="1"/></g></svg>`
+// favicon is the app's icon, the owner's pick (2026-11-21), 64 pixels
+// square: office-shared's ui/appicon, written by gui's go:generate.
+//
+//go:embed favicon.png
+var favicon []byte
