@@ -1,0 +1,191 @@
+{
+  "kind": "appkatalog/source",
+  "schema": 1,
+  "app": "codemodify.net/office-present",
+  "publisher": {
+    "name": {
+      "en": "codemodify"
+    },
+    "url": "https://codemodify.net"
+  },
+  "title": {
+    "en": "Present"
+  },
+  "summary": {
+    "en": "Presentations for PowerPoint, OpenDocument and its own diffable .xdeck files"
+  },
+  "description": {
+    "en": "Presentations, the suite's alternative to PowerPoint: write slides on layouts and themes, place text boxes, pictures and shapes, add speaker notes, transitions and builds, and present with a presenter view. Open and save PowerPoint (.pptx) and OpenDocument (.odp) files, open old PowerPoint (.ppt) and Keynote (.key) files, export PDF (slides, handouts, notes pages) and pictures (PNG, SVG).\n\nIts own format, **.xdeck**, is a zip of readable text files, so a deck diffs and merges like source.\n\nThe same decks in a window, in a terminal and in your browser on this machine: an edit made in one shows in the others, undo works across them, and a slide show started in one is followed by all; the browser's presenter page works as a phone remote."
+  },
+  "tags": [
+    "office",
+    "presentations",
+    "slides",
+    "pptx",
+    "odp"
+  ],
+  "license": {
+    "spdx": "LicenseRef-The-Free-License",
+    "url": "https://licenseplanet.net/the-free-license"
+  },
+  "links": {
+    "source": "https://github.com/codemodify/office-present"
+  },
+  "channels": [
+    "stable"
+  ],
+  "platforms": [
+    "linux/amd64"
+  ],
+  "dist": "dist/{os}-{arch}",
+  "format": {
+    "*": "tar.xz"
+  },
+  "commands": [
+    {
+      "name": "office-present-gui",
+      "main": true,
+      "path": {
+        "linux": "bin/office-present-gui"
+      },
+      "menu": {
+        "title": {
+          "en": "Present"
+        },
+        "comment": {
+          "en": "Make and give presentations"
+        },
+        "icon": "icon",
+        "categories": [
+          "Office",
+          "Presentation"
+        ]
+      },
+      "opens": {
+        "file_types": [
+          {
+            "mime": "application/better-docs.xdeck",
+            "extensions": [
+              "xdeck"
+            ],
+            "description": {
+              "en": "Present presentation"
+            },
+            "default": "ask"
+          },
+          {
+            "mime": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+            "extensions": [
+              "pptx",
+              "pptm",
+              "potx",
+              "ppsx"
+            ],
+            "description": {
+              "en": "PowerPoint presentation"
+            },
+            "default": "ask"
+          },
+          {
+            "mime": "application/vnd.oasis.opendocument.presentation",
+            "extensions": [
+              "odp",
+              "otp",
+              "fodp"
+            ],
+            "description": {
+              "en": "OpenDocument presentation"
+            },
+            "default": "ask"
+          },
+          {
+            "mime": "application/vnd.ms-powerpoint",
+            "extensions": [
+              "ppt",
+              "pps",
+              "pot"
+            ],
+            "description": {
+              "en": "PowerPoint 97-2003 presentation"
+            },
+            "default": "ask"
+          },
+          {
+            "mime": "application/vnd.apple.keynote",
+            "extensions": [
+              "key"
+            ],
+            "description": {
+              "en": "Keynote presentation"
+            },
+            "default": "ask"
+          }
+        ]
+      }
+    },
+    {
+      "name": "office-present-tui",
+      "path": {
+        "linux": "bin/office-present-tui"
+      },
+      "menu": {
+        "title": {
+          "en": "Present (terminal)"
+        },
+        "comment": {
+          "en": "Make and give presentations, in a terminal"
+        },
+        "icon": "icon",
+        "terminal": true,
+        "categories": [
+          "Office",
+          "Presentation"
+        ]
+      }
+    },
+    {
+      "name": "office-present-wui",
+      "path": {
+        "linux": "bin/office-present-wui"
+      }
+    },
+    {
+      "name": "office-presentd",
+      "path": {
+        "linux": "bin/office-presentd"
+      }
+    }
+  ],
+  "media": {
+    "icon": "art/appkatalog/icon.png",
+    "screenshots": [
+      {
+        "file": "art/appkatalog/screenshots/1-gui-pptx.png",
+        "caption": {
+          "en": "A PowerPoint deck: slides, the canvas and the notes"
+        }
+      },
+      {
+        "file": "art/appkatalog/screenshots/2-tui-main.png",
+        "caption": {
+          "en": "The same deck in a terminal"
+        }
+      },
+      {
+        "file": "art/appkatalog/screenshots/3-wui-main.png",
+        "caption": {
+          "en": "And in the browser"
+        }
+      }
+    ]
+  },
+  "data": {
+    "*": [
+      "{home}/.config/office-present",
+      "{home}/.data/office-present"
+    ]
+  },
+  "permissions": [
+    "files-all"
+  ]
+}
