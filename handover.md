@@ -951,3 +951,4 @@ macOS' ~/Documents).
 - go test -race ./... passes with the host's fonts and with the bundled faces alone (GOFRAMEWORK_DESKTOP_UI_SYSTEM_FONTS=0): no golden or test picture fails, so nothing re-recorded (0); nothing refused as a bug.
 - Gates: pre-try gate desk and w11 PASS (icons-gate, the same code).
 - **w11 not re-run for the icon change:** three tries (icons-gate-present, -present2, -present-w11) failed before the smoke started, "push: Connection timed out during banner exchange" (the w11 VM's SSH, under a machine load of 16 to 28); desk PASS (icons-gate-present2). The first desk failures (icons-gate, icons-gate-present) were steps timing out on a loaded machine (1343 and 2235 s runs against about 450), each a different step.
+- **w11 since:** PASS for the icon change (icons-gate-present-w11b, 2026-11-21, once w11 answered again); its screen-icon shot shows the slide icon on the taskbar.
