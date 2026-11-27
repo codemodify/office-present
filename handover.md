@@ -1,5 +1,9 @@
 # office-present: handover
 
+## 2026-11-26: the release's platforms
+
+- This release's platforms (the owner, 2026-11-26): linux/amd64, linux/arm64, windows/amd64, windows/arm64, freebsd/amd64, darwin/amd64 and darwin/arm64 (an unsigned preview) in appkatalog-app.json, each command's path per system (.exe on Windows, zip there); `./build-all.sh` (PLATFORMS= for some) builds every release program into dist/<os>-<arch>/bin from goframework.io tools/footprint-apps.json's list (tags, -H windowsgui, cgo). Checked: every program built for all seven, offline against the workspace.
+
 ## What it is
 The suite's presentations app, the PowerPoint alternative (release-plan.md,
 "office apps"; UX in ../office-ux.md section 5, the format in

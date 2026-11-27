@@ -2,3 +2,4 @@
 /go.work.sum
 /bin/
 /wui/web/node_modules/
+/dist/

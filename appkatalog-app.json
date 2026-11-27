@@ -35,18 +35,28 @@
     "stable"
   ],
   "platforms": [
-    "linux/amd64"
+    "linux/amd64",
+    "linux/arm64",
+    "windows/amd64",
+    "windows/arm64",
+    "freebsd/amd64",
+    "darwin/amd64",
+    "darwin/arm64"
   ],
   "dist": "dist/{os}-{arch}",
   "format": {
-    "*": "tar.xz"
+    "*": "tar.xz",
+    "windows": "zip"
   },
   "commands": [
     {
       "name": "office-present-gui",
       "main": true,
       "path": {
-        "linux": "bin/office-present-gui"
+        "linux": "bin/office-present-gui",
+        "freebsd": "bin/office-present-gui",
+        "darwin": "bin/office-present-gui",
+        "windows": "bin/office-present-gui.exe"
       },
       "menu": {
         "title": {
@@ -126,7 +136,10 @@
     {
       "name": "office-present-tui",
       "path": {
-        "linux": "bin/office-present-tui"
+        "linux": "bin/office-present-tui",
+        "freebsd": "bin/office-present-tui",
+        "darwin": "bin/office-present-tui",
+        "windows": "bin/office-present-tui.exe"
       },
       "menu": {
         "title": {
@@ -146,13 +159,19 @@
     {
       "name": "office-present-wui",
       "path": {
-        "linux": "bin/office-present-wui"
+        "linux": "bin/office-present-wui",
+        "freebsd": "bin/office-present-wui",
+        "darwin": "bin/office-present-wui",
+        "windows": "bin/office-present-wui.exe"
       }
     },
     {
       "name": "office-presentd",
       "path": {
-        "linux": "bin/office-presentd"
+        "linux": "bin/office-presentd",
+        "freebsd": "bin/office-presentd",
+        "darwin": "bin/office-presentd",
+        "windows": "bin/office-presentd.exe"
       }
     }
   ],
