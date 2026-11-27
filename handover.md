@@ -1,5 +1,9 @@
 # office-present: handover
 
+## 2026-11-27: webui, socket folders
+
+- The owner, 2026-11-27: the WUI's open and link are goframework's app-plugin/client/ensure/webui (R408), its own serve.go and open-page code gone; checked on desk offline: with nothing running, link printed the address, open started the server and the page answered; the daemon's Unix socket is in disk.SocketFolder(runtime, len(name)) (R411), the same rule for the daemon, its is-it-running check and the UIs, so a deep %TEMP% or $TMPDIR no longer breaks bind.
+
 ## 2026-11-26: Run
 
 - The owner, 2026-11-26: the ui roles (gui, tui, wui) in appkatalog-app.json; the WUI's `open` starts its server when nothing answers (serve.go, the suite's one shape: app-plugin/client/ensure at the page's address, this program, under a lock in the runtime folder, 10 s), then opens the signed link (test: TestOpenStartsTheServerFirst).
