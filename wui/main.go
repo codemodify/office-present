@@ -208,7 +208,18 @@ func launchKey(places disk.Places) ([]byte, error) {
 // browser on, so that the link is never on a command line other users of
 // the machine may read (xdg-open's, the browser's). With sign-in off, the
 // page's plain address, printed or opened as it is: it holds no secret.
+// "open" first starts the server when none answers (serving), so that
+// App Katalog's Run reaches the page whether it runs or not.
 func giveLink(how string, places disk.Places, settings Config) error {
+	if how == "open" {
+		var args []string
+		if settings.SignIn {
+			args = append(args, SignInFlag)
+		}
+		if err := serving("office-present-wui", settings.Listen, args, places); err != nil {
+			return err
+		}
+	}
 	if !settings.SignIn {
 		address := pageAddress(settings.Listen)
 		if how == "link" {

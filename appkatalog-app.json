@@ -52,6 +52,7 @@
     {
       "name": "office-present-gui",
       "main": true,
+      "ui": "gui",
       "path": {
         "linux": "bin/office-present-gui",
         "freebsd": "bin/office-present-gui",
@@ -135,6 +136,7 @@
     },
     {
       "name": "office-present-tui",
+      "ui": "tui",
       "path": {
         "linux": "bin/office-present-tui",
         "freebsd": "bin/office-present-tui",
@@ -158,6 +160,7 @@
     },
     {
       "name": "office-present-wui",
+      "ui": "wui",
       "path": {
         "linux": "bin/office-present-wui",
         "freebsd": "bin/office-present-wui",
