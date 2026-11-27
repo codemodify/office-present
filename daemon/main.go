@@ -51,6 +51,7 @@ import (
 	source "goframework.io/config-source-file"
 	logconfig "goframework.io/logging-config"
 	httpserver "goframework.io/networking-http-server"
+	"goframework.io/terminal/console"
 	"goframework.io/vfs"
 	disk "goframework.io/vfs-source-disk"
 	statefile "goframework.io/vfs-statefile"
@@ -101,6 +102,7 @@ func origins(wui WUI) (list []string, err error) {
 }
 
 func main() {
+	console.AttachParent() // Windows: no console window at logon, a prompt's when run from one
 	// --version answers before the configuration is read (goframework R105).
 	app.AnswerVersion("office-presentd", Version)
 	if command(os.Args[1:]) { // install, uninstall, --help
