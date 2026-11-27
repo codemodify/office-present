@@ -22,6 +22,8 @@ across them, and a slide show started in one is followed by all.
 Behind them runs `office-presentd`, the daemon: it holds the open decks,
 their undo history, recovery copies and slide shows, and a UI starts it
 when it is not running.
+To have it start at every login: `office-presentd install`
+(`office-presentd uninstall` undoes it).
 
 ## first things to do
 

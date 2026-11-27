@@ -22,6 +22,12 @@
 // that; the settings are kept in the state folder's settings.json, the
 // recovery copies in its recovery folder. It runs as a user service too
 // (app-as-service).
+//
+// `office-presentd install` makes it start at every login, as the user's
+// service (and now); `office-presentd uninstall` undoes it (install.go);
+// `office-presentd --help` says so. A second office-presentd for the user
+// ends with 3 (app-plugin's ensure.ExitAnother), which the service is not
+// restarted after.
 package main
 
 import (
@@ -38,6 +44,7 @@ import (
 	"github.com/codemodify/office-present/internal/formats"
 	"github.com/codemodify/office-present/internal/service"
 	app "goframework.io/app-as-service-w-plugins"
+	"goframework.io/app-plugin/client/ensure"
 	"goframework.io/app-spec/kit/clienthost"
 	"goframework.io/app-spec/protocol/transport"
 	config "goframework.io/config-json"
@@ -96,6 +103,9 @@ func origins(wui WUI) (list []string, err error) {
 func main() {
 	// --version answers before the configuration is read (goframework R105).
 	app.AnswerVersion("office-presentd", Version)
+	if command(os.Args[1:]) { // install, uninstall, --help
+		return
+	}
 	if len(os.Args) >= 2 && os.Args[1] == "convert" {
 		os.Exit(convert(os.Args[2:]))
 	}
@@ -121,7 +131,10 @@ func main() {
 	// one daemon a user: two would each hold decks of their own
 	lock, err := disk.Single(context.Background(), Name)
 	if errors.Is(err, vfs.ErrLocked) {
-		fail(errors.New("another office-presentd runs for this user"))
+		// 3: the UIs' ensure waits for that one, and the user service
+		// is not restarted into the same clash (RestartPreventExitStatus)
+		fmt.Fprintln(os.Stderr, "office-presentd: another office-presentd runs for this user")
+		os.Exit(ensure.ExitAnother)
 	} else if err != nil {
 		fail(err)
 	}

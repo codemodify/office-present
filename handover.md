@@ -952,3 +952,7 @@ macOS' ~/Documents).
 - Gates: pre-try gate desk and w11 PASS (icons-gate, the same code).
 - **w11 not re-run for the icon change:** three tries (icons-gate-present, -present2, -present-w11) failed before the smoke started, "push: Connection timed out during banner exchange" (the w11 VM's SSH, under a machine load of 16 to 28); desk PASS (icons-gate-present2). The first desk failures (icons-gate, icons-gate-present) were steps timing out on a loaded machine (1343 and 2235 s runs against about 450), each a different step.
 - **w11 since:** PASS for the icon change (icons-gate-present-w11b, 2026-11-21, once w11 answered again); its screen-icon shot shows the slide icon on the taskbar.
+
+## Start at login, 2026-11-26 (the owner: every daemon)
+
+- `office-presentd install` / `uninstall` added (daemon/install.go, test beside it): system-service-all/manage at user scope (systemd user unit, launchd agent, Run key, cron @reboot), started now unless one answers. `office-presentd --help` lists it. A second office-presentd now ends with 3 (ensure.ExitAnother). Checked: vet linux/windows/darwin/freebsd, `go test -race` of the package; desk offline (systemd user unit written, enabled, active; removed on uninstall), w11 offline (HKCU Run value written, StartupApproved enabled, the daemon started; value gone and the daemon stopped on uninstall).

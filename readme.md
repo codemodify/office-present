@@ -44,6 +44,8 @@ minutes; the browser exchanges it for a session cookie
 
 ## Using it
 
+- `office-presentd install` makes the daemon start at every login, as your user
+  service (and now); `office-presentd uninstall` undoes it.
 - Each UI starts the daemon when it is not running, and launches into a
   blank deck (File > New has six themes: Plain, Harbour, Paper, Slate,
   Meadow, Ember; Design > Themes changes a deck's).
