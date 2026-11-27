@@ -23,6 +23,8 @@ undo works across them, and a slide show started in one is followed by
 all (a second window, a second terminal with `office-present-tui
 --presenter`, a browser).
 
+First steps for people using it: [`guide.md`](guide.md).
+
 ## The web UI's sign-in
 
 **Sign-in is off by default**: `office-present-wui open` opens
