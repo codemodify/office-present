@@ -231,7 +231,15 @@ func main() {
 
 // SocketAddress is the daemon's Unix socket in the runtime folder.
 func SocketAddress(runtime string) string {
-	return "unix://" + filepath.ToSlash(filepath.Join(runtime, deckapi.SocketName))
+	// a folder where the socket's whole path fits (vfs-source-disk's
+	// SocketFolder, R411: Windows' %TEMP% and macOS' $TMPDIR may be too
+	// deep), the one the renderers find it in; where none does, the
+	// runtime folder, and listening there says why
+	folder, err := disk.SocketFolder(runtime, len(deckapi.SocketName))
+	if err != nil {
+		folder = runtime
+	}
+	return "unix://" + filepath.ToSlash(filepath.Join(folder, deckapi.SocketName))
 }
 
 // convertUsage is the convert command's help.
