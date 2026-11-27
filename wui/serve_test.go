@@ -30,7 +30,7 @@ func TestOpenStartsTheServerFirst(t *testing.T) {
 	}
 	defer func() { startServing = noServer }()
 	var opened []string
-	openAddress = func(address string) error { opened = append(opened, address); return nil }
+	openBrowser = func(address string) error { opened = append(opened, address); return nil }
 	settings := Config{Listen: "127.0.0.1:1"}
 	if err := giveLink("open", places, settings); err != nil {
 		t.Fatal(err)

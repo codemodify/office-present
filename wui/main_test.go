@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"goframework.io/app-plugin/client/ensure/webui"
 	httpserver "goframework.io/networking-http-server"
 	disk "goframework.io/vfs-source-disk"
 )
@@ -24,7 +25,7 @@ func TestPageAddress(t *testing.T) {
 		"localhost:50211":  "http://localhost:50211/",
 		"192.0.2.10:50211": "http://192.0.2.10:50211/",
 	} {
-		if got := pageAddress(listen); got != want {
+		if got := (webui.Page{Listen: listen}).Address(); got != want {
 			t.Errorf("%s: %s, want %s", listen, got, want)
 		}
 	}
@@ -36,11 +37,11 @@ func TestPageAddress(t *testing.T) {
 // once.
 func TestTheLinkCommandsKey(t *testing.T) {
 	places := disk.Places{Runtime: filepath.Join(t.TempDir(), "run")}
-	server, err := launchKey(places)
+	server, err := page(places, Config{}).LaunchKey()
 	if err != nil {
 		t.Fatal(err)
 	}
-	command, err := launchKey(places)
+	command, err := page(places, Config{}).LaunchKey()
 	if err != nil || string(command) != string(server) {
 		t.Fatalf("the key read again: %v", err)
 	}
@@ -51,7 +52,7 @@ func TestTheLinkCommandsKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	link, err := httpserver.LaunchLink(command, pageAddress("127.0.0.1:50211"))
+	link, err := httpserver.LaunchLink(command, (webui.Page{Listen: "127.0.0.1:50211"}).Address())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,27 +61,6 @@ func TestTheLinkCommandsKey(t *testing.T) {
 		launch.Require(http.NotFoundHandler()).ServeHTTP(recorder, httptest.NewRequest("GET", link, nil))
 		if recorder.Code != want || want == http.StatusOK && len(recorder.Result().Cookies()) != 1 {
 			t.Errorf("the command's link, use %d: %d, want %d", i+1, recorder.Code, want)
-		}
-	}
-}
-
-// open's page is the user's alone, refreshes to the link, escaped, and
-// replaces the one before.
-func TestTheOpenPage(t *testing.T) {
-	folder := t.TempDir()
-	for _, link := range []string{"http://127.0.0.1:50211/?launch=first", `http://127.0.0.1:50211/?launch=a&b="<c>"`} {
-		page, err := writeOpenPage(folder, link)
-		if err != nil {
-			t.Fatal(err)
-		}
-		info, err := os.Stat(page)
-		if err != nil || info.Mode().Perm() != 0o600 {
-			t.Fatalf("the page: %v %v", info, err)
-		}
-		data, _ := os.ReadFile(page)
-		escaped := strings.NewReplacer("&", "&amp;", `"`, "&quot;", "<", "&lt;", ">", "&gt;").Replace(link)
-		if !strings.Contains(string(data), `content="0;url=`+escaped+`"`) || strings.Contains(string(data), "<c>") {
-			t.Errorf("the page for %s: %s", link, data)
 		}
 	}
 }
@@ -136,9 +116,9 @@ func captured(t *testing.T, do func() error) string {
 func TestTheLinkCommandsBothWays(t *testing.T) {
 	places := disk.Places{Runtime: filepath.Join(t.TempDir(), "run")}
 	var opened []string
-	saved := openAddress
-	openAddress = func(address string) error { opened = append(opened, address); return nil }
-	defer func() { openAddress = saved }()
+	saved := openBrowser
+	openBrowser = func(address string) error { opened = append(opened, address); return nil }
+	defer func() { openBrowser = saved }()
 
 	off := Config{Listen: "0.0.0.0:50211"}
 	if got := captured(t, func() error { return giveLink("link", places, off) }); got != "http://127.0.0.1:50211/\n" {
