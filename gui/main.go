@@ -40,7 +40,7 @@ import (
 
 // Version is office-present-gui's; a release may set it with
 // -ldflags "-X main.Version=...".
-var Version = "0.0.1"
+var Version = "dev" // the release's date (yyyy.mm.dd), set by build-all.sh's VERSION
 
 type flags struct {
 	Daemon   string `flagName:"daemon" flagDescription:"office-presentd's address: unix://… (its socket in the user's runtime folder by default) or ws://…"`
